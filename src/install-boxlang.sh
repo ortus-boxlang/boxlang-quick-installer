@@ -340,11 +340,15 @@ prompt_yes_no() {
 	esac
 }
 
+# Overall percent of the downloads in the task output. A task can run several curl --progress-bar
+# downloads in a row (TASK_DOWNLOADS of them); each one counts from 0 to 100, so a drop in the
+# percentage means the next download started. Capped at 99 until the task itself finishes.
 download_percent() {
 	[ -f "$TASK_OUTPUT_FILE" ] || return 1
-	ui_percent=$(tail -c 2048 "$TASK_OUTPUT_FILE" 2>/dev/null | sed -n 's/.*\([0-9][0-9]*\)\.[0-9]*%.*/\1/p' | tail -1)
+	ui_percent=$(tr '\r' '\n' < "$TASK_OUTPUT_FILE" 2>/dev/null | sed -n 's/.*[^0-9]\([0-9][0-9]*\)\.[0-9]*%.*/\1/p; s/^\([0-9][0-9]*\)\.[0-9]*%.*/\1/p' | awk -v total="${TASK_DOWNLOADS:-1}" '
+		{ if (seen && $1 < last) done++; last = $1; seen = 1 }
+		END { if (!seen) exit 1; p = int((done * 100 + last) / total); if (p > 99) p = 99; print p }')
 	[ -n "$ui_percent" ] || return 1
-	[ "$ui_percent" -le 100 ] || return 1
 	printf '%s' "$ui_percent"
 }
 
@@ -1135,7 +1139,10 @@ install_boxlang() {
 	else
 		if ! run_task "Verified Java 21+" check_java_version; then
 			if [ "$JAVA_INSTALL_MODE" = automatic ]; then
-				TASK_OUTPUT=live run_task "Installed Java 21+" install_java || return 1
+				# Show the output live only when sudo may ask for a password, so the prompt is not hidden
+				ui_java_output=quiet
+				[ "$VERBOSE" = true ] || ! java_needs_password || ui_java_output=live
+				TASK_OUTPUT="$ui_java_output" TASK_PROGRESS=yes TASK_DOWNLOADS=1 run_task "Installed Java 21+" install_java || return 1
 				use_installed_java || { ui_note "Java was installed but could not be found. Open a new terminal and rerun the installer."; return 1; }
 			else
 				ui_note "Java 21+ is required. Install it and rerun the installer."
@@ -1161,7 +1168,12 @@ install_boxlang() {
 		fi
 	fi
 
-	run_task "Installed BoxLang runtime and tools" install_boxlang_internal "$TARGET_VERSION" || return 1
+	ui_downloads=0
+	[ -n "$BOXLANG_PATH" ] || ui_downloads=$((ui_downloads + 1))
+	[ -n "$MINISERVER_PATH" ] || ui_downloads=$((ui_downloads + 1))
+	[ -n "$INSTALLER_SCRIPTS_PATH" ] || ui_downloads=$((ui_downloads + 1))
+	[ "$ui_downloads" -gt 0 ] || ui_downloads=1
+	TASK_PROGRESS=yes TASK_DOWNLOADS="$ui_downloads" run_task "Installed BoxLang runtime and tools" install_boxlang_internal "$TARGET_VERSION" || return 1
 	restore_user_ownership "${BOXLANG_HOME:-$HOME/.boxlang}" "$HOME/.local/java" "$(get_shell_profile_file 2>/dev/null)"
 	show_install_summary "$TARGET_VERSION"
 }

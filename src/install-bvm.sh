@@ -348,14 +348,16 @@ prompt() {
 # Task runner
 ###########################################################################
 
+# Overall percent of the downloads in the task output. A task can run several curl --progress-bar
+# downloads in a row (TASK_DOWNLOADS of them); each one counts from 0 to 100, so a drop in the
+# percentage means the next download started. Capped at 99 until the task itself finishes.
 download_percent() {
-    local progress
-    progress=$(tail -c 2048 "$TASK_OUTPUT_FILE" 2>/dev/null) || return 1
-    progress="${progress%$'\r'}"
-    progress="${progress##*$'\r'}"
-    [[ "$progress" =~ ([0-9]{1,3})[.,][0-9]+% ]] || return 1
-    local percent=$((10#${BASH_REMATCH[1]}))
-    ((percent <= 100)) || return 1
+    local percent
+    [[ -f "$TASK_OUTPUT_FILE" ]] || return 1
+    percent=$(tr '\r' '\n' <"$TASK_OUTPUT_FILE" 2>/dev/null | sed -n 's/.*[^0-9]\([0-9][0-9]*\)[.,][0-9]*%.*/\1/p; s/^\([0-9][0-9]*\)[.,][0-9]*%.*/\1/p' | awk -v total="${TASK_DOWNLOADS:-1}" '
+        { if (seen && $1 < last) done++; last = $1; seen = 1 }
+        END { if (!seen) exit 1; p = int((done * 100 + last) / total); if (p > 99) p = 99; print p }') || return 1
+    [[ -n "$percent" ]] || return 1
     printf '%s' "$percent"
 }
 
@@ -700,7 +702,7 @@ setup_path() {
 
 install_runtime() {
     export PATH="$BVM_HOME/bin:$PATH"
-    run_task "Downloaded and installed BoxLang $WITH_RUNTIME" "$BINARY" install "$WITH_RUNTIME"
+    TASK_PROGRESS=yes TASK_DOWNLOADS=2 run_task "Downloaded and installed BoxLang $WITH_RUNTIME" "$BINARY" install "$WITH_RUNTIME"
     run_task "Activated BoxLang $WITH_RUNTIME" "$BINARY" use "$WITH_RUNTIME"
 }
 
@@ -770,7 +772,10 @@ main() {
             if run_task "Verified Java 21+" verify_java; then
                 :
             elif [[ "$WITH_JAVA" == auto ]]; then
-                TASK_OUTPUT=live run_task "Installed Java 21+" install_java || die "Java installation failed"
+                # Show the output live only when sudo may ask for a password, so the prompt is not hidden
+                java_output=quiet
+                [[ "$VERBOSE" == yes ]] || ! java_needs_password || java_output=live
+                TASK_OUTPUT="$java_output" TASK_PROGRESS=yes run_task "Installed Java 21+" install_java || die "Java installation failed"
                 use_installed_java || die "Java was installed but could not be found. Open a new terminal and rerun the installer."
             else
                 die "Java 21+ is required. Install it and rerun the installer."
