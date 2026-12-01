@@ -513,20 +513,42 @@ function Get-SemanticVersion {
 
 # Get current installed BoxLang version
 $script:CurrentInstallPath = ""
+
+# Every place an existing BoxLang can live. The install target comes first, then whatever is on the PATH,
+# then the standard user and install locations, then BOXLANG_INSTALL_HOME. [IO.Path]::Combine is used
+# because Join-Path throws when the drive in the path does not exist, which would hide a real install.
+function Get-ExistingBoxLangCandidates {
+    param([string]$BinDir, [string]$InstallHome)
+
+    $directories = New-Object System.Collections.Generic.List[string]
+    if ($BinDir) { $directories.Add($BinDir) }
+    if ($InstallHome) { $directories.Add([System.IO.Path]::Combine($InstallHome, "bin")) }
+
+    $onPath = Get-Command "boxlang" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($onPath -and $onPath.Source) { $directories.Add((Split-Path -Path $onPath.Source -Parent)) }
+
+    if ($DESTINATION_BIN) { $directories.Add($DESTINATION_BIN) }
+    if ($env:USERPROFILE) { $directories.Add([System.IO.Path]::Combine($env:USERPROFILE, ".local", "bin")) }
+    if ($env:BOXLANG_INSTALL_HOME) { $directories.Add([System.IO.Path]::Combine($env:BOXLANG_INSTALL_HOME, "bin")) }
+
+    foreach ($directory in $directories) {
+        foreach ($name in @("boxlang.bat", "boxlang.exe")) {
+            try { [System.IO.Path]::Combine($directory, $name) } catch { }
+        }
+    }
+}
+
 function Get-InstalledVersionAt {
     param([string]$BinDir, [string]$InstallHome)
 
     $script:CurrentInstallPath = ""
-    $candidates = @(
-        (Join-Path $BinDir "boxlang.bat"),
-        (Join-Path $BinDir "boxlang.exe"),
-        (Join-Path (Join-Path $InstallHome "bin") "boxlang.bat"),
-        (Join-Path (Join-Path $InstallHome "bin") "boxlang.exe")
-    )
+    $seen = @{}
 
-    foreach ($candidate in $candidates) {
-        if (-not (Test-Path $candidate)) { continue }
+    foreach ($candidate in @(Get-ExistingBoxLangCandidates -BinDir $BinDir -InstallHome $InstallHome)) {
+        if ($seen.ContainsKey($candidate)) { continue }
+        $seen[$candidate] = $true
         try {
+            if (-not (Test-Path -LiteralPath $candidate)) { continue }
             $versionOutput = & $candidate --version 2>$null | Out-String
             $version = Get-SemanticVersion -VersionString $versionOutput
             if ($version) {
@@ -539,31 +561,8 @@ function Get-InstalledVersionAt {
 }
 
 function Get-CurrentBoxLangVersion {
-    # Try to find BoxLang in common locations
-    $boxlangCandidates = @(
-        "boxlang",                                    # In PATH
-        (Join-Path -Path $DESTINATION_BIN -ChildPath "boxlang.bat"), # Standard Windows install
-        "$env:USERPROFILE\.local\bin\boxlang.bat"    # User install
-    )
-
-    foreach ($candidate in $boxlangCandidates) {
-        try {
-            if (Get-Command $candidate -ErrorAction SilentlyContinue) {
-                $versionOutput = & $candidate --version 2>$null
-                if ($versionOutput) {
-                    $currentVersion = Get-SemanticVersion -VersionString ($versionOutput | Out-String)
-                    if ($currentVersion) {
-                        return $currentVersion
-                    }
-                }
-            }
-        }
-        catch {
-            # Continue to next candidate
-        }
-    }
-
-    return $null
+    # Same search as the update check, so both look in every place an existing install can live
+    return Get-InstalledVersionAt -BinDir $DESTINATION_BIN -InstallHome $INSTALLATION_FOLDER
 }
 
 # Get latest available BoxLang version from remote
@@ -1028,16 +1027,15 @@ Write-Host -ForegroundColor Green "*********************************************
 Write-Host -ForegroundColor Green "You can also download the $bxName runtimes from https://boxlang.io"
 Write-Host -ForegroundColor Green "*************************************************************************"
 
-# Check for existing BoxLang installation
-if (-not $KEEP_EXISTING) {
-    Write-Host -ForegroundColor Blue "[..] Checking for existing BoxLang installation..."
-    $currentVersion = Get-CurrentBoxLangVersion
-    if ($currentVersion) {
-        $decision = Handle-ExistingInstallation -CurrentVersion $currentVersion
-        if ($decision -eq "keep") { exit 0 }
-        if ($decision -eq "uninstall") { Uninstall-BoxLang; exit 0 }
-        $FORCE_INSTALL = $true
-    }
+# Check for existing BoxLang installation. This must run with --keep-existing too, since
+# Handle-ExistingInstallation is what turns that flag into a clean exit.
+Write-Host -ForegroundColor Blue "[..] Checking for existing BoxLang installation..."
+$currentVersion = Get-CurrentBoxLangVersion
+if ($currentVersion) {
+    $decision = Handle-ExistingInstallation -CurrentVersion $currentVersion
+    if ($decision -eq "keep") { exit 0 }
+    if ($decision -eq "uninstall") { Uninstall-BoxLang; exit 0 }
+    $FORCE_INSTALL = $true
 }
 
 # Uninstall previous versions (if not already done by force install)
