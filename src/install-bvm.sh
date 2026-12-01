@@ -752,7 +752,7 @@ main() {
 
     TEMP_DIR=$(mktemp -d)
     TASK_OUTPUT_FILE="$TEMP_DIR/task-output"
-    LOG_FILE=$(mktemp "${TMPDIR:-/tmp}/bvm-install.XXXXXX.log")
+    LOG_FILE=$(mktemp "${TMPDIR:-/tmp}/bvm-install-log.XXXXXX")
 
     section "Installing BVM"
 

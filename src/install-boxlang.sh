@@ -890,7 +890,7 @@ uninstall_boxlang() {
 	show_system
 
 	TEMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/boxlang-uninstall.XXXXXX")
-	LOG_FILE=$(mktemp "${TMPDIR:-/tmp}/boxlang-uninstall.XXXXXX.log")
+	LOG_FILE=$(mktemp "${TMPDIR:-/tmp}/boxlang-uninstall-log.XXXXXX")
 	TASK_OUTPUT_FILE="$TEMP_DIR/task-output"
 	TASK_STATUS_FILE="$TEMP_DIR/task-status"
 	trap ui_cleanup EXIT
@@ -1070,7 +1070,7 @@ install_boxlang() {
 	show_installation_plan
 
 	TEMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/boxlang-install.XXXXXX")
-	LOG_FILE=$(mktemp "${TMPDIR:-/tmp}/boxlang-install.XXXXXX.log")
+	LOG_FILE=$(mktemp "${TMPDIR:-/tmp}/boxlang-install-log.XXXXXX")
 	TASK_OUTPUT_FILE="$TEMP_DIR/task-output"
 	TASK_STATUS_FILE="$TEMP_DIR/task-status"
 	trap ui_cleanup EXIT

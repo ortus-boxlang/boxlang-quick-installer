@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - BVM self-update now invokes `install-bvm --upgrade`, which reinstalls BVM without prompting for a runtime again.
 
+### Fixed
+
+- The installers no longer fail on Alpine with `mktemp: Invalid argument`. BusyBox `mktemp` only accepts a template that ends in `XXXXXX`, so the log file templates in `install-boxlang.sh` and `install-bvm.sh`, and two temp files in `bvm.sh`, no longer end in `.log` or `.json`.
+
 ## [1.41.0] - 2026-11-19
 
 ## [1.40.0] - 2026-11-04
