@@ -417,11 +417,16 @@ run_task() {
         ACTIVE_PID=""
         [[ "$RICH_TERMINAL" != yes ]] || printf '\r\033[K'
         cat "$TASK_OUTPUT_FILE" >>"$LOG_FILE"
-        if ((result != 0)); then
+        if ((result != 0)) && [[ -z "${TASK_MISS_LABEL:-}" ]]; then
             cat "$TASK_OUTPUT_FILE" >&2
         fi
     fi
     if ((result != 0)); then
+        # A check that is allowed to fail (for example "is Java installed?") says what happens next instead
+        if [[ -n "${TASK_MISS_LABEL:-}" ]]; then
+            printf '  %s→%s  %s\n' "$COLOR_ACCENT" "$COLOR_RESET" "$TASK_MISS_LABEL"
+            return "$result"
+        fi
         printf '  %s×%s  Failed: %s\n' "$COLOR_ERROR" "$COLOR_RESET" "$label" >&2
         return "$result"
     fi
@@ -761,7 +766,10 @@ main() {
     section "Installing BVM"
 
     if ((${#MISSING_DEPS[@]} > 0)); then
-        TASK_OUTPUT=live run_task "Installed dependencies" install_dependencies || die "Dependency installation failed"
+        # Show the package manager live only when sudo may ask for a password, so the prompt is not hidden
+        deps_output=quiet
+        [[ "$VERBOSE" == yes ]] || ! sudo_needs_password || deps_output=live
+        TASK_OUTPUT="$deps_output" run_task "Installed dependencies" install_dependencies || die "Dependency installation failed"
     fi
 
     case "$WITH_JAVA" in
@@ -769,7 +777,7 @@ main() {
             note "Java checks skipped. BoxLang will not run until Java 21+ is installed."
             ;;
         *)
-            if run_task "Verified Java 21+" verify_java; then
+            if TASK_MISS_LABEL="Java 21+ not found" run_task "Verified Java 21+" verify_java; then
                 :
             elif [[ "$WITH_JAVA" == auto ]]; then
                 # Show the output live only when sudo may ask for a password, so the prompt is not hidden

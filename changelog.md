@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `install-bvm.sh` no longer streams the whole `apt` output while installing dependencies unless `--verbose` is set. It still shows live when `sudo` has to ask for a password so the prompt is not hidden, and `apt` now runs non-interactively, which removes the `debconf` noise.
+- A check that is allowed to fail, such as "is Java 21 installed?", now prints `Java 21+ not found` and carries on, instead of printing `Failed: Verified Java 21+`. This applies to `install-boxlang.sh` and `install-bvm.sh`. A real failure still prints its output and `Failed:`.
+- `install-boxlang.sh` resets its per-task output settings after every task, so a setting for one task can never leak into the next in shells that keep prefix assignments after a function call.
 - `bvm` with no arguments shows its help again instead of stopping with `shift: can't shift that many` and "An error occurred. Cleaning up...". This happened on systems where `/bin/sh` is dash, such as Debian and Ubuntu.
 - The closing `source ...` instruction now names the profile file the installer actually updated. It used to say `source ~/.bashrc` while `JAVA_HOME` and `PATH` were written to `~/.profile`, so following it left `boxlang --version` failing with "JAVA_HOME is not set". This applies to `install-boxlang.sh` and `install-bvm.sh`.
 - Installing Java no longer appends the same `JAVA_HOME` block to your profile on every run, and it writes `set -gx` syntax for fish instead of bash `export` lines.
