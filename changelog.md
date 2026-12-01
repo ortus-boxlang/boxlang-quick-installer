@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.42.0] - 2026-12-01
+
 ### Added
 
 - `install-boxlang --uninstall` removes the shell initialization stanza, and removes the Java the installer installed (the folder it created and the `/usr/local/bin/java` link). A Java that was already on the machine is never removed. Use `--uninstall --keep-java` to keep it.
@@ -613,7 +615,8 @@ The installer scripts are now installed to: `/usr/local/bin`. So you can reuse t
 
 - Initial release
 
-[unreleased]: https://github.com/ortus-boxlang/boxlang-quick-installer/compare/v1.41.0...HEAD
+[unreleased]: https://github.com/ortus-boxlang/boxlang-quick-installer/compare/v1.42.0...HEAD
+[1.42.0]: https://github.com/ortus-boxlang/boxlang-quick-installer/compare/v1.41.0...v1.42.0
 [1.41.0]: https://github.com/ortus-boxlang/boxlang-quick-installer/compare/v1.40.0...v1.41.0
 [1.40.0]: https://github.com/ortus-boxlang/boxlang-quick-installer/compare/v1.39.0...v1.40.0
 [1.39.0]: https://github.com/ortus-boxlang/boxlang-quick-installer/compare/v1.38.0...v1.39.0
