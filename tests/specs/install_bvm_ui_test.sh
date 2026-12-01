@@ -4,6 +4,13 @@
 
 set -eu
 
+# The BVM installer is a bash script (#!/bin/bash), and the Alpine image has no bash. Skip there, the same
+# way the bash-only completion checks do, instead of failing with "bash: not found" (exit 127).
+if ! command -v bash >/dev/null 2>&1; then
+    echo "SKIP: bash is not available, the BVM installer UI is not tested on this platform"
+    exit 0
+fi
+
 TEST_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 PROJECT_ROOT="$(dirname "$(dirname "$TEST_DIR")")"
 INSTALLER="$PROJECT_ROOT/src/install-bvm.sh"
