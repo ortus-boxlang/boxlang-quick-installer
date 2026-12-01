@@ -349,6 +349,14 @@ can_install_system_wide() {
 	return 1
 }
 
+# True when installing Java will make sudo ask for a password, which needs a visible terminal.
+java_needs_password() {
+	[ "$(id -u)" -ne 0 ] || return 1
+	can_install_system_wide || return 1
+	sudo -n true 2>/dev/null && return 1
+	return 0
+}
+
 # Where install_java puts the JRE. Printed, so callers can read it with $( ).
 # System location when we can write there, otherwise a per-user one so non-root users still get Java.
 java_install_dir() {
