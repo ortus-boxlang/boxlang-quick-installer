@@ -4,6 +4,13 @@
 
 set -eu
 
+# The BVM installer is a bash script (#!/bin/bash), and the Alpine image has no bash. Skip there, the same
+# way the bash-only completion checks do, instead of failing with "bash: not found" (exit 127).
+if ! command -v bash >/dev/null 2>&1; then
+    echo "SKIP: bash is not available, the BVM installer UI is not tested on this platform"
+    exit 0
+fi
+
 TEST_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 PROJECT_ROOT="$(dirname "$(dirname "$TEST_DIR")")"
 INSTALLER="$PROJECT_ROOT/src/install-bvm.sh"
@@ -35,10 +42,28 @@ assert_contains 'exec "$install_script" --upgrade' "$(cat "$PROJECT_ROOT/src/bvm
 assert_contains 'COLOR_WARNING=$'\''\033[33m'\''' "$(cat "$INSTALLER")" 'warnings use orange'
 assert_contains '  %s!  %s%s\n' "$(grep -n '^    printf .*COLOR_WARNING' "$INSTALLER")" 'the full warning row uses the warning color'
 
+# The installer installs curl, unzip and jq when they are missing, which needs sudo and a network. Stub any
+# that are missing so the test needs neither, and does not install packages on the machine it runs on.
+STUBS="$SANDBOX/stubs"
+mkdir -p "$STUBS"
+for tool in curl unzip jq; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        printf '#!/bin/sh\nexit 0\n' > "$STUBS/$tool"
+        chmod +x "$STUBS/$tool"
+    fi
+done
+
+# Capture the status instead of letting set -e end the test, so a failing installer shows its output
+INSTALL_STATUS=0
 OUTPUT="$(NO_COLOR=1 \
 HOME="$SANDBOX/home" \
 SHELL=/bin/bash \
-bash "$INSTALLER" --non-interactive --local --without-java --without-runtime --bvm-home "$SANDBOX/bvm" 2>&1)"
+PATH="$STUBS:$PATH" \
+bash "$INSTALLER" --non-interactive --local --without-java --without-runtime --bvm-home "$SANDBOX/bvm" 2>&1)" || INSTALL_STATUS=$?
+if [ "$INSTALL_STATUS" -ne 0 ]; then
+    fail "the installer exited with status $INSTALL_STATUS"
+    printf '%s\n' "$OUTPUT" | tail -40
+fi
 
 assert_contains 'B O X L A N G' "$OUTPUT" 'installer shows the branded banner'
 assert_contains 'The software productivity platform' "$OUTPUT" 'banner uses the BoxLang tagline'
