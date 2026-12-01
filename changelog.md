@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `install-boxlang --uninstall` removes the shell initialization stanza, and removes the Java the installer installed (the folder it created and the `/usr/local/bin/java` link). A Java that was already on the machine is never removed. Use `--uninstall --keep-java` to keep it.
 - Added the Strata-style UI to `install-boxlang.sh` and `install-boxlang.ps1`: branded banner, Recommended/Custom setup, installation plan, task progress, detailed log, and `--verbose` output.
 - CommandBox is now installed by default via `bx-module bx-cli`, which installs it into the user's BoxLang home. `bx-module` also accepts `bx-cli` as an alias for installing the `bx-cli` module.
 - `install-boxlang.sh` and `install-boxlang.ps1` now detect existing BoxLang installations. Interactive installs ask whether to reinstall, keep, uninstall, or choose another path; non-interactive installs continue with the requested reinstall.
@@ -22,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The quick installer now keeps everything the shell needs in one file, `<install>/scripts/boxlang-init.sh` (and `boxlang-init.fish`), loaded from a single marked stanza in the profile of whoever ran the installer. It sets `BOXLANG_INSTALL_HOME`, `BOXLANG_HOME` (default `~/.boxlang`) and, when the installer put Java on the machine, `JAVA_HOME`, and adds the BoxLang directories to `PATH` and loads the completions. Reinstalling rewrites the file and replaces the stanza instead of adding more blocks. Blocks left by older installs are not touched.
+- On Linux the installer now puts Java in `/usr/local/java/openjdk-21-jre` instead of `/opt/java/openjdk-21-jre`. Existing Java under `/opt/java` is still found.
+- A system-wide install links the Java it installed to `/usr/local/bin/java`, next to the `boxlang` launchers, so every user and every terminal finds it. It never replaces an existing `java`, and is never created when Java was already on the machine.
 - BVM self-update now invokes `install-bvm --upgrade`, which reinstalls BVM without prompting for a runtime again.
 - Documented the Windows BVM installer URL, `https://install-bvm-windows.boxlang.io`, which redirects to `install-bvm.ps1`. `https://install-bvm.boxlang.io` stays the macOS and Linux URL.
 - Rewrote the README Quick Start as one short section for the Quick Installer and one for BVM, each with the macOS / Linux and Windows commands.

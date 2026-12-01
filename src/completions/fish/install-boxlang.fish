@@ -13,6 +13,7 @@ complete -c install-boxlang -l without-commandbox -d 'Skip CommandBox installati
 complete -c install-boxlang -l non-interactive -d 'Never prompt for input'
 complete -c install-boxlang -l verbose -d 'Show detailed task output'
 complete -c install-boxlang -l keep-existing -d 'Exit cleanly when BoxLang is already installed'
+complete -c install-boxlang -l keep-java -d 'With --uninstall, keep the Java the installer put on this machine'
 complete -c install-boxlang -l interactive -d 'Force the interactive installer'
 complete -c install-boxlang -l with-jre -d 'Install a Java JRE if not found'
 complete -c install-boxlang -l without-jre -d 'Skip Java installation'
