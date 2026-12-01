@@ -86,18 +86,24 @@ run_case install-home-var "$SANDBOX/home-install-var" "" "$SANDBOX/custom-home" 
 make_boxlang "$SANDBOX/home with space/.local/bin/boxlang"
 run_case home-with-space "$SANDBOX/home with space" "" ""
 
-# Nothing installed anywhere: no existing install is reported, and the install goes ahead
-mkdir -p "$SANDBOX/home-empty"
-env -u BOXLANG_HOME -u BOXLANG_INSTALL_HOME \
-    HOME="$SANDBOX/home-empty" SHELL=/bin/bash TERM=xterm-256color \
-    PATH="$SANDBOX/mock-bin:/usr/bin:/bin" \
-    sh "$INSTALLER" new --non-interactive \
-        --without-commandbox --without-jre \
-        --boxlang-path "$SANDBOX/new.zip" \
-        --miniserver-path "$SANDBOX/new.zip" \
-        --installer-scripts-path "$PROJECT_ROOT/src" > "$SANDBOX/empty.log" 2>&1 || true
-EMPTY="$(cat "$SANDBOX/empty.log")"
-assert_not_contains 'Existing BoxLang' "$EMPTY" 'empty: nothing is reported as already installed'
+# Nothing installed anywhere: no existing install is reported, and the install goes ahead.
+# The system locations are searched too, so this case only means something on a machine that has no
+# BoxLang there. It also installs, so it is skipped rather than touching a real system install.
+if [ -e /usr/local/bin/boxlang ] || [ -e /usr/local/boxlang/bin/boxlang ]; then
+    echo "SKIP: empty case, a BoxLang is already installed in /usr/local on this machine"
+else
+    mkdir -p "$SANDBOX/home-empty"
+    env -u BOXLANG_HOME -u BOXLANG_INSTALL_HOME \
+        HOME="$SANDBOX/home-empty" SHELL=/bin/bash TERM=xterm-256color \
+        PATH="$SANDBOX/mock-bin:/usr/bin:/bin" \
+        sh "$INSTALLER" new --non-interactive \
+            --without-commandbox --without-jre \
+            --boxlang-path "$SANDBOX/new.zip" \
+            --miniserver-path "$SANDBOX/new.zip" \
+            --installer-scripts-path "$PROJECT_ROOT/src" > "$SANDBOX/empty.log" 2>&1 || true
+    EMPTY="$(cat "$SANDBOX/empty.log")"
+    assert_not_contains 'Existing BoxLang' "$EMPTY" 'empty: nothing is reported as already installed'
+fi
 
 # The PowerShell installer must detect an existing install even when --keep-existing is given,
 # because the handler that turns the flag into a clean exit lives behind that detection
