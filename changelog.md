@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - BVM self-update now invokes `install-bvm --upgrade`, which reinstalls BVM without prompting for a runtime again.
+- Documented the Windows BVM installer URL, `https://install-bvm-windows.boxlang.io`, which redirects to `install-bvm.ps1`. `https://install-bvm.boxlang.io` stays the macOS and Linux URL.
 
 ### Fixed
 
