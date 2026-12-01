@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - BVM self-update now invokes `install-bvm --upgrade`, which reinstalls BVM without prompting for a runtime again.
 
+### Fixed
+
+- `install-bvm.ps1` is saved with a UTF-8 BOM again. Without it Windows PowerShell 5.1 read the file as ANSI, so characters such as the check mark became smart quotes and the script did not parse.
+
 ## [1.41.0] - 2026-11-19
 
 ## [1.40.0] - 2026-11-04
