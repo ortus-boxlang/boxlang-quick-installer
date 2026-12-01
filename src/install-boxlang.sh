@@ -475,11 +475,14 @@ else
 	# Download helpers.sh if it doesn't exist locally
 	printf "${BLUE}⬇️ Downloading helper functions...${NORMAL}\n"
 	helpers_url="https://downloads.ortussolutions.com/ortussolutions/boxlang-quick-installer/helpers/helpers.sh"
-	helpers_file="${TEMP_DIR}/helpers.sh"
+	# A private directory: a fixed /tmp/helpers.sh breaks the next user when a different user left one behind
+	helpers_dir="$(mktemp -d "${TEMP_DIR}/boxlang-helpers.XXXXXX")" || { printf '%s\n' "Could not create a temporary directory in ${TEMP_DIR}" >&2; exit 1; }
+	helpers_file="${helpers_dir}/helpers.sh"
 
 	if curl -fsSL --retry 3 --retry-delay 2 "$helpers_url" -o "$helpers_file"; then
 		chmod +x "$helpers_file"
 		. "$helpers_file"
+		rm -rf "$helpers_dir"
 		print_success "Helper functions downloaded successfully"
 	else
 		printf "${RED}🔴 Error: Failed to download helper functions from [$helpers_url] to [${TEMP_DIR}]${NORMAL}\n"
@@ -1159,6 +1162,7 @@ install_boxlang() {
 	fi
 
 	run_task "Installed BoxLang runtime and tools" install_boxlang_internal "$TARGET_VERSION" || return 1
+	restore_user_ownership "${BOXLANG_HOME:-$HOME/.boxlang}" "$HOME/.local/java" "$(get_shell_profile_file 2>/dev/null)"
 	show_install_summary "$TARGET_VERSION"
 }
 
