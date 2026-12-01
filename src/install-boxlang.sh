@@ -30,6 +30,9 @@ SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 # prompt = ask, automatic = install, skip = require Java without installing it
 INSTALL_COMMANDBOX=true
 JAVA_INSTALL_MODE="automatic"
+# The quick installer puts everything the shell needs in boxlang-init.sh, so install_java must not edit the profile
+JAVA_PROFILE=no
+KEEP_JAVA=false
 NON_INTERACTIVE=false
 # local paths to skip downloads (empty = download from remote)
 BOXLANG_PATH=""
@@ -669,125 +672,23 @@ check_or_set_path() {
 	local bin_dir="$1"
 	local install_home="$2"
 	local boxlang_home_bin="${3:-}"
-	local current_shell="${SHELL##*/}"
-	local is_wsl=false
-	if [ -f /proc/version ] && grep -qi microsoft /proc/version; then
-		is_wsl=true
-	fi
-	# Detect the appropriate shell profile file using helper function
-	local profile_file=$(get_shell_profile_file)
 
-	# Build PATH string with both bin directories
-	local path_value="$bin_dir"
-	if [ -n "$boxlang_home_bin" ]; then
-		path_value="$bin_dir:$boxlang_home_bin"
-	fi
-
-	# Check if the PATH export already exists in the profile
-	local path_export="export PATH=\"$path_value:\$PATH\""
-	local path_exists=false
-	local install_home_exists=false
-	local boxlang_home_bin_exists=false
-
-	if [ -f "$profile_file" ]; then
-		if grep -Fq "$bin_dir" "$profile_file" 2>/dev/null; then
-			path_exists=true
-		fi
-	fi
-
-	# Check if boxlang home bin is in PATH
-	if [ -n "$boxlang_home_bin" ] && [ -f "$profile_file" ]; then
-		if grep -Fq "$boxlang_home_bin" "$profile_file" 2>/dev/null; then
-			boxlang_home_bin_exists=true
-		fi
-	fi
-
-	# Check if BOXLANG_INSTALL_HOME is already set in the profile
-	if [ -f "$profile_file" ] && grep -Fq "BOXLANG_INSTALL_HOME" "$profile_file"; then
-		install_home_exists=true
-	fi
-
-	# If all entries exist, we're done
-	if [ "$path_exists" = true ] && [ "$install_home_exists" = true ]; then
-		if [ -z "$boxlang_home_bin" ] || [ "$boxlang_home_bin_exists" = true ]; then
-			print_success "PATH entry and BOXLANG_INSTALL_HOME already exist in $profile_file"
-			return 0
-		fi
-	fi
-
-	# If PATH exists but BOXLANG_INSTALL_HOME doesn't, add only the install home
-	if [ "$path_exists" = true ] && [ "$install_home_exists" = false ]; then
-		print_info "➕ Adding BOXLANG_INSTALL_HOME to $profile_file (upgrade from older installation)..."
-		{
-			echo ""
-			echo "# BoxLang installation environment setup - added on $(date)"
-			if [ "$current_shell" = "fish" ]; then
-				echo "set -gx BOXLANG_INSTALL_HOME \"$install_home\""
-			else
-				echo "export BOXLANG_INSTALL_HOME=\"$install_home\""
-			fi
-		} >> "$profile_file"
-		print_success "Successfully added BOXLANG_INSTALL_HOME to [$profile_file]"
-		export BOXLANG_INSTALL_HOME="$install_home"
+	# Everything the shell needs lives in <install>/scripts/boxlang-init.sh, sourced from one stanza in the
+	# profile of whoever ran the installer. Older blocks from previous installs are left alone, they are harmless.
+	if ! write_boxlang_init "$install_home" "$bin_dir"; then
+		print_warning "Could not write the shell init script in [$install_home/scripts]"
 		return 0
 	fi
-
-	# Add PATH to the profile file
-	if [ -n "$boxlang_home_bin" ]; then
-		print_info "➕ Adding [$bin_dir] and [$boxlang_home_bin] to PATH in [$profile_file]..."
+	local profile_file
+	profile_file=$(ensure_boxlang_profile_stanza "$install_home")
+	if [ -n "$profile_file" ]; then
+		print_success "Shell initialization added to [$profile_file] (sources [$install_home/scripts/boxlang-init.sh])"
 	else
-		print_info "➕ Adding [$bin_dir] to PATH in [$profile_file]..."
-	fi
-	print_info "➕ Adding BOXLANG_INSTALL_HOME [$install_home] in [$profile_file]..."
-
-	{
-		echo ""
-		echo "# Added by BoxLang installer on $(date)"
-		if [ "$current_shell" = "fish" ]; then
-			if [ -n "$boxlang_home_bin" ]; then
-				echo "set -gx PATH $bin_dir $boxlang_home_bin \$PATH"
-			else
-				echo "set -gx PATH $bin_dir \$PATH"
-			fi
-		else
-			echo "$path_export"
-		fi
-		echo ""
-		echo "# BoxLang installation environment setup"
-		if [ "$current_shell" = "fish" ]; then
-			echo "set -gx BOXLANG_INSTALL_HOME \"$install_home\""
-		else
-			echo "export BOXLANG_INSTALL_HOME=\"$install_home\""
-		fi
-	} >> "$profile_file"
-
-	if [ -n "$boxlang_home_bin" ]; then
-		print_success "Successfully added [$bin_dir] and [$boxlang_home_bin] to PATH in [$profile_file]"
-	else
-		print_success "Successfully added [$bin_dir] to PATH in [$profile_file]"
-	fi
-	printf "${RED}─────────────────────────────────────────────────────────────────────────────${NORMAL}\n"
-
-	# Special handling for WSL
-	if [ "$is_wsl" = true ]; then
-		print_warning "IMPORTANT: You may need to restart your terminal or run:"
-		if [ "$current_shell" = "fish" ]; then
-			printf "${CYAN}source $profile_file${NORMAL}\n"
-		else
-			printf "${CYAN}source $profile_file${NORMAL}\n"
-		fi
-	else
-		print_warning "IMPORTANT: Restart your terminal or run the following to use the new PATH:"
-		if [ "$current_shell" = "fish" ]; then
-			printf "${CYAN}source $profile_file${NORMAL}\n"
-		else
-			printf "${CYAN}source $profile_file${NORMAL}\n"
-		fi
+		print_warning "Could not find a shell profile. Add this line to yours:"
+		printf "${CYAN}. \"%s/scripts/boxlang-init.sh\"${NORMAL}\n" "$install_home"
 	fi
 
-	printf "${RED}─────────────────────────────────────────────────────────────────────────────${NORMAL}\n"
-
-	# Update current session PATH
+	# Update current session
 	if [ -n "$boxlang_home_bin" ]; then
 		export PATH="$bin_dir:$boxlang_home_bin:$PATH"
 	else
@@ -803,7 +704,6 @@ install_completions() {
 	local scripts_dir="$1"
 	local completions_src="${scripts_dir}/completions"
 	local completions_dest="${BOXLANG_HOME:-$HOME/.boxlang}/completions"
-	local marker="BoxLang shell completions"
 
 	if [ ! -d "$completions_src" ]; then
 		print_warning "Completions were not found in [$scripts_dir], skipping"
@@ -817,21 +717,7 @@ install_completions() {
 		[ -e "${completions_src}/${item}" ] && cp -R "${completions_src}/${item}" "$completions_dest/"
 	done
 
-	local profile_file=$(get_shell_profile_file)
-	if [ -z "$profile_file" ] || grep -Fq "$marker" "$profile_file" 2>/dev/null; then
-		return 0
-	fi
-	{
-		echo ""
-		echo "# $marker"
-		if [ "${SHELL##*/}" = "fish" ]; then
-			echo "set -q BOXLANG_HOME; or set -gx BOXLANG_HOME \$HOME/.boxlang"
-			echo "test -s \$BOXLANG_HOME/completions/load.fish; and source \$BOXLANG_HOME/completions/load.fish"
-		else
-			echo "[ -s \"\${BOXLANG_HOME:-\$HOME/.boxlang}/completions/load.sh\" ] && . \"\${BOXLANG_HOME:-\$HOME/.boxlang}/completions/load.sh\""
-		fi
-	} >> "$profile_file"
-	print_success "Added shell completions to [$profile_file]"
+	print_success "Shell completions installed to [$completions_dest] (loaded by boxlang-init.sh)"
 }
 
 ###########################################################################
@@ -935,8 +821,14 @@ uninstall_boxlang() {
 	trap 'exit 143' TERM
 
 	ui_section "Uninstalling BoxLang"
+	uninstall_java_dir="$(our_java_dir 2>/dev/null || true)"
 	run_task "Removed BoxLang installation" uninstall_boxlang_internal || return 1
 	ui_section "BoxLang removed"
+	if [ -n "$uninstall_java_dir" ] && [ ! -d "$uninstall_java_dir" ]; then
+		ui_info "Java installed by this installer was removed ($uninstall_java_dir)"
+	elif [ -n "$uninstall_java_dir" ]; then
+		ui_info "Java installed by this installer was kept ($uninstall_java_dir)"
+	fi
 	ui_info "BoxLang Home directory (~/.boxlang) was preserved"
 	ui_info "To remove it completely, run: rm -rf ~/.boxlang"
 }
@@ -981,6 +873,16 @@ uninstall_boxlang_internal() {
 		rm -f "$HOME/.local/lib/boxlang-*.jar"
 	fi
 
+	# Remove our shell initialization stanza from the profiles it could be in
+	for uninstall_profile in "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile" "$HOME/.zshrc" "$HOME/.config/fish/config.fish"; do
+		strip_boxlang_stanza "$uninstall_profile"
+	done
+
+	# Remove Java only when this installer put it here (it leaves a marker), unless asked to keep it
+	if [ "$KEEP_JAVA" != true ]; then
+		remove_installed_java
+	fi
+
 }
 
 ###########################################################################
@@ -1010,6 +912,7 @@ show_help() {
 	printf "  --keep-existing  	Exit cleanly when BoxLang is already installed\n"
 	printf "  --with-jre        	Automatically install Java 21 JRE if not found\n"
 	printf "  --without-jre     	Skip Java installation (manual installation required)\n"
+	printf "  --keep-java       	With --uninstall, keep the Java the installer put on this machine\n"
 	printf "  --yes, -y         	Use defaults for all prompts (installs CommandBox and Java)\n"
 	printf "  --boxlang-path <path>	Use local BoxLang zip instead of downloading\n"
 	printf "  --miniserver-path <path>	Use local MiniServer zip instead of downloading\n"
@@ -1312,6 +1215,10 @@ show_install_summary() {
 	ui_info "Module executable directory: [${BOXLANG_HOME:-$HOME/.boxlang}/bin]"
 	printf '\n  %sTo use BoxLang in this terminal:%s\n' "$BOLD" "$NORMAL"
 	printf '    source %s\n' "$(shell_profile_hint)"
+	case "$INSTALL_HOME" in
+		"$HOME"/*) ;;
+		*) printf '\n  %sOther users on this machine get boxlang from %s. To load the BoxLang variables\n  (BOXLANG_HOME, JAVA_HOME), they can add this to their profile:%s\n    . %s/scripts/boxlang-init.sh\n' "$DIM" "$INSTALL_BIN" "$NORMAL" "$INSTALL_HOME" ;;
+	esac
 	printf '\n  %sQuick start:%s\n' "$BOLD" "$NORMAL"
 	printf '    boxlang --version\n    boxlang-miniserver --help\n'
 	printf '\n  %sLearn more: %s%s\n\n' "$DIM" "https://boxlang.io" "$NORMAL"
@@ -1601,6 +1508,7 @@ main() {
 				;;
 			"--uninstall")
 				command="uninstall"
+				for uninstall_arg in "$@"; do [ "$uninstall_arg" != "--keep-java" ] || KEEP_JAVA=true; done
 				break
 				;;
 			"--check-update")
@@ -1622,6 +1530,9 @@ main() {
 				;;
 			"--without-jre")
 				JAVA_INSTALL_MODE="skip"
+				;;
+			"--keep-java")
+				KEEP_JAVA=true
 				;;
 			"--boxlang-path")
 				BOXLANG_PATH="$2"
