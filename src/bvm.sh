@@ -282,7 +282,7 @@ list_remote_versions() {
 
     # Try to fetch from GitHub API
     local github_api="https://api.github.com/repos/ortus-boxlang/boxlang/releases"
-    local temp_file=$(mktemp "/tmp/bvm_releases.XXXXXX.json")
+    local temp_file=$(mktemp "/tmp/bvm_releases.XXXXXX")
     trap 'rm -f "$temp_file"' EXIT
 
     if curl -s "$github_api" > "$temp_file" 2>/dev/null && [ -s "$temp_file" ]; then
@@ -1098,7 +1098,7 @@ check_bvm_updates() {
 
     # Get latest version from remote
     local latest_version=""
-    local temp_file=$(mktemp "/tmp/bvm_version_check.XXXXXX.json")
+    local temp_file=$(mktemp "/tmp/bvm_version_check.XXXXXX")
     trap 'rm -f "$temp_file"' EXIT INT
 
     if curl -s "$VERSION_CHECK_URL" > "$temp_file" 2>/dev/null && [ -s "$temp_file" ]; then

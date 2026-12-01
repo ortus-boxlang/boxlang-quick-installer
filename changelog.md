@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `install-boxlang.ps1 --keep-existing` now detects the existing install, so it exits cleanly instead of reinstalling. The detection was skipped whenever the flag was given.
 - `install-boxlang.ps1` no longer throws "Cannot find drive" when the install location is on a drive that does not exist.
 - `install-bvm.ps1` is saved with a UTF-8 BOM again. Without it Windows PowerShell 5.1 read the file as ANSI, so characters such as the check mark became smart quotes and the script did not parse.
+- The installers no longer fail on Alpine with `mktemp: Invalid argument`. BusyBox `mktemp` only accepts a template that ends in `XXXXXX`, so the log file templates in `install-boxlang.sh` and `install-bvm.sh`, and two temp files in `bvm.sh`, no longer end in `.log` or `.json`.
 
 ## [1.41.0] - 2026-11-19
 
