@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Snapshot builds of `install-bvm.ps1` now download from `/snapshot`. The Windows BVM snapshot installer used to fetch the stable bundle and `bvm.ps1`, so it did not install the snapshot.
+- `install-bvm.sh` works again when it is piped to bash (`curl -fsSL https://install-bvm.boxlang.io | bash`). It stopped with `BASH_SOURCE[0]: unbound variable` before doing anything. A piped script has no local copy, so `--local` now says it needs a checkout instead of copying from `/`.
 - `install-bvm.ps1` is saved with a UTF-8 BOM again. Without it Windows PowerShell 5.1 read the file as ANSI, so characters such as the check mark became smart quotes and the script did not parse.
 - `install-boxlang.sh` and `install-boxlang.ps1` find an existing BoxLang wherever it lives: the install target, the `PATH` (so a BVM install is seen), `/usr/local`, `~/.local` and `BOXLANG_INSTALL_HOME`. They only looked at the install target, so an existing install in any other place was reported as not installed and replaced. The message now names where the existing install was found, and a home directory containing spaces no longer breaks the search.
 - `install-boxlang.ps1 --keep-existing` now detects the existing install, so it exits cleanly instead of reinstalling. The detection was skipped whenever the flag was given.
