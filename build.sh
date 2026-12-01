@@ -159,23 +159,18 @@ main() {
     cp -v version.json build/version.json
 
 	local INSTALLER_URL="https://downloads.ortussolutions.com/ortussolutions/boxlang-quick-installer"
-    # If snapshot build, append prefix to URL in the following files
-	# build/install-boxlang.sh
-	# build/install-boxlang.ps1
-	# build/install-bvm.sh
+    # If snapshot build, append /snapshot to the installer URL in every installer entry point
     if [[ "${1:-}" == "--snapshot" ]]; then
         log_info "Snapshot build detected, adding [/snapshot] to installer URL..."
-        if [[ "$OSTYPE" == "darwin"* ]]; then
-            # macOS requires empty string after -i
-            sed -i "" "s|${INSTALLER_URL}|${INSTALLER_URL}/snapshot|g" build/install-boxlang.sh
-            sed -i "" "s|${INSTALLER_URL}|${INSTALLER_URL}/snapshot|g" build/install-boxlang.ps1
-            sed -i "" "s|${INSTALLER_URL}|${INSTALLER_URL}/snapshot|g" build/install-bvm.sh
-        else
-            # Linux doesn't use empty string after -i
-            sed -i "s|${INSTALLER_URL}|${INSTALLER_URL}/snapshot|g" build/install-boxlang.sh
-            sed -i "s|${INSTALLER_URL}|${INSTALLER_URL}/snapshot|g" build/install-boxlang.ps1
-            sed -i "s|${INSTALLER_URL}|${INSTALLER_URL}/snapshot|g" build/install-bvm.sh
-        fi
+        local snapshot_file
+        for snapshot_file in install-boxlang.sh install-boxlang.ps1 install-bvm.sh install-bvm.ps1; do
+            if [[ "$OSTYPE" == "darwin"* ]]; then
+                # macOS requires empty string after -i
+                sed -i "" "s|${INSTALLER_URL}|${INSTALLER_URL}/snapshot|g" "build/${snapshot_file}"
+            else
+                sed -i "s|${INSTALLER_URL}|${INSTALLER_URL}/snapshot|g" "build/${snapshot_file}"
+            fi
+        done
     else
 		log_info "Standard build detected, using default installer URL"
     fi
