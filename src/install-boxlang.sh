@@ -29,7 +29,7 @@ TEMP_DIR="${TMPDIR:-/tmp}"
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 # prompt = ask, automatic = install, skip = require Java without installing it
 INSTALL_COMMANDBOX=true
-JAVA_INSTALL_MODE="prompt"
+JAVA_INSTALL_MODE="automatic"
 NON_INTERACTIVE=false
 # local paths to skip downloads (empty = download from remote)
 BOXLANG_PATH=""
@@ -1133,6 +1133,7 @@ install_boxlang() {
 		if ! run_task "Verified Java 21+" check_java_version; then
 			if [ "$JAVA_INSTALL_MODE" = automatic ]; then
 				TASK_OUTPUT=live run_task "Installed Java 21+" install_java || return 1
+				use_installed_java || { ui_note "Java was installed but could not be found. Open a new terminal and rerun the installer."; return 1; }
 			else
 				ui_note "Java 21+ is required. Install it and rerun the installer."
 				return 1

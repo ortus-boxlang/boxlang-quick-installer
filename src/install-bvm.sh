@@ -775,6 +775,7 @@ main() {
                 :
             elif [[ "$WITH_JAVA" == auto ]]; then
                 TASK_OUTPUT=live run_task "Installed Java 21+" install_java || die "Java installation failed"
+                use_installed_java || die "Java was installed but could not be found. Open a new terminal and rerun the installer."
             else
                 die "Java 21+ is required. Install it and rerun the installer."
             fi
