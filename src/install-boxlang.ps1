@@ -41,6 +41,7 @@ if ($args -contains "--non-interactive") {
 $script:VERBOSE = $false
 $script:KEEP_EXISTING = $false
 $script:INTERACTIVE = $false
+$script:FORCE_REASON = ""
 
 $esc = [char]27
 $RESET = "$esc[0m"; $BOLD = "$esc[1m"; $DIM = "$esc[2m"
@@ -253,7 +254,13 @@ function Handle-ExistingInstallation {
     Write-Host ""
     if ($NON_INTERACTIVE -or $FORCE_INSTALL -or $KEEP_EXISTING) {
         if ($KEEP_EXISTING) { return "keep" }
-        Write-Host "  Continuing with the requested reinstall."
+        $reinstallReason = if ($FORCE_INSTALL) {
+            if ($script:FORCE_REASON) { $script:FORCE_REASON } else { "a forced reinstall was requested" }
+        } else {
+            "the run is non-interactive, so an existing installation cannot be kept"
+        }
+        Write-Host "  Reinstalling: $reinstallReason."
+        Write-Host "  Replacing [$($script:CurrentInstallPath -or $INSTALLATION_FOLDER)] and the BoxLang links in [$DESTINATION_BIN]."
         return "reinstall"
     }
     $choice = Select-Menu -Title "Existing BoxLang installation" -Labels @("Reinstall / upgrade", "Keep current version and exit", "Uninstall BoxLang") -Hints @(
@@ -693,6 +700,7 @@ for ($argIndex = 0; $argIndex -lt $args.Count; $argIndex++) {
     switch ($arg) {
         "--force" {
             $FORCE_INSTALL = $true
+            $script:FORCE_REASON = "'--force' was passed on the command line"
         }
         "--with-commandbox" {
             $INSTALL_COMMANDBOX = $true
@@ -760,6 +768,7 @@ if ($INTERACTIVE) { Choose-InstallerMode }
 # If the version is "snapshot", always force it
 if ($TARGET_VERSION -eq "snapshot") {
     $FORCE_INSTALL = $true
+    $script:FORCE_REASON = "the target version 'snapshot' cannot be compared to the installed version, so it always reinstalls"
 }
 
 $INSTALLER_URL="https://downloads.ortussolutions.com/ortussolutions/boxlang-quick-installer/boxlang-installer.zip"
@@ -998,12 +1007,15 @@ function Install-CommandBoxModule {
 
 # Function to remove previous BoxLang installations
 function Remove-PreviousInstallation {
-    Write-Host -ForegroundColor Yellow "🗑️ Removing previous BoxLang installation..."
+    Write-Host -ForegroundColor Yellow "🗑️ Removing previous BoxLang installation [$INSTALLATION_FOLDER]..."
 
-    # Remove installation directories
-    Remove-Item -Path "$DESTINATION_LIB" -Force -Recurse -ErrorAction SilentlyContinue
-    Remove-Item -Path "$DESTINATION_BIN" -Force -Recurse -ErrorAction SilentlyContinue
-    Remove-Item -Path "$DESTINATION_SCRIPTS" -Force -Recurse -ErrorAction SilentlyContinue
+    # Remove installation directories, naming each one so the output shows exactly what was deleted
+    foreach ($boxlangPath in @("$DESTINATION_LIB", "$DESTINATION_BIN", "$DESTINATION_SCRIPTS")) {
+        if (Test-Path $boxlangPath) {
+            Write-Host -ForegroundColor Yellow "   🗑️ Removing [$boxlangPath]"
+        }
+        Remove-Item -Path $boxlangPath -Force -Recurse -ErrorAction SilentlyContinue
+    }
 
     # Remove old BoxLang classes from user home to avoid stale artifacts
     $boxlangClassesPath = Join-Path $env:USERPROFILE ".boxlang\classes"

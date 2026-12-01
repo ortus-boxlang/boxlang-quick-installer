@@ -1045,18 +1045,17 @@ show_help() {
 remove_previous_installation() {
 	# Remove previous BoxLang installation if it exists
 	if [ -d "${SYSTEM_HOME}" ]; then
-		print_warning "🗑️ Removing previous BoxLang installation..."
+		print_warning "🗑️ Removing previous BoxLang installation [${SYSTEM_HOME}]..."
 		rm -rf "${SYSTEM_HOME}"
 
-		# Remove old symbolic links from system bin
-		rm -f "${SYSTEM_BIN}/boxlang"
-		rm -f "${SYSTEM_BIN}/bx"
-		rm -f "${SYSTEM_BIN}/boxlang-miniserver"
-		rm -f "${SYSTEM_BIN}/bx-miniserver"
-		rm -f "${SYSTEM_BIN}/bx-module"
-		rm -f "${SYSTEM_BIN}/install-bx-module"
-		rm -f "${SYSTEM_BIN}/install-boxlang"
-		rm -f "${SYSTEM_BIN}/install-bx-site"
+		# Remove old symbolic links from the system bin, naming each one so the output shows exactly
+		# what was deleted instead of leaving the user to guess.
+		for removed_link in boxlang bx boxlang-miniserver bx-miniserver bx-module install-bx-module install-boxlang install-bx-site; do
+			if [ -L "${SYSTEM_BIN}/${removed_link}" ] || [ -e "${SYSTEM_BIN}/${removed_link}" ]; then
+				print_info "   🗑️ Removing [${SYSTEM_BIN}/${removed_link}]"
+				rm -f "${SYSTEM_BIN}/${removed_link}"
+			fi
+		done
 	fi
 	# Remove $HOME/.boxlang/classes directory to make sure no old classes remain
 	if [ -d "$HOME/.boxlang/classes" ]; then
@@ -1072,6 +1071,7 @@ install_boxlang() {
 	FORCE_INSTALL=false
 	TARGET_VERSION="latest"
 	HAS_SYSTEM=false
+	FORCE_REASON=""
 	install_argument=""
 
 	for arg in "$@"; do
@@ -1084,7 +1084,14 @@ install_boxlang() {
 		esac
 	done
 
-	if [ "$TARGET_VERSION" = snapshot ]; then FORCE_INSTALL=true; fi
+	# Record why an existing installation cannot be kept. A forced run removes and re-downloads the
+	# runtime, so an unexplained "reinstalling" message leaves no clue what to change.
+	if [ "$TARGET_VERSION" = snapshot ]; then
+		FORCE_INSTALL=true
+		FORCE_REASON="the target version 'snapshot' cannot be compared to the installed version, so it always reinstalls"
+	elif [ "$FORCE_INSTALL" = true ]; then
+		FORCE_REASON="'--force' was passed on the command line"
+	fi
 	if [ "$(id -u)" -eq 0 ] || [ "$HAS_SYSTEM" = true ]; then
 		INSTALL_HOME="${BOXLANG_INSTALL_HOME:-/usr/local/boxlang}"
 		INSTALL_BIN="/usr/local/bin"
@@ -1232,8 +1239,14 @@ handle_existing_installation() {
 		INSTALL_DECISION=keep
 		return 0
 	fi
-	if [ "$NON_INTERACTIVE" = true ] || [ "$FORCE_INSTALL" = true ]; then
-		printf '  Continuing with the requested reinstall.\n'
+	if [ "$FORCE_INSTALL" = true ]; then
+		printf '  Reinstalling: %s.\n' "${FORCE_REASON:-a forced reinstall was requested}"
+		printf '  Replacing [%s] and the BoxLang links in [%s].\n' "$INSTALL_HOME" "$INSTALL_BIN"
+		return 0
+	fi
+	if [ "$NON_INTERACTIVE" = true ]; then
+		printf '  Reinstalling: %s.\n' "the run is non-interactive, so an existing installation cannot be kept"
+		printf '  Replacing [%s] and the BoxLang links in [%s].\n' "$INSTALL_HOME" "$INSTALL_BIN"
 		return 0
 	fi
 	select_menu "Existing BoxLang installation" \
@@ -1268,6 +1281,10 @@ no' no
 show_installation_plan() {
 	ui_section "Installation plan"
 	printf '  Install to %s\n\n' "$INSTALL_HOME"
+	if [ "$FORCE_INSTALL" = true ]; then
+		printf '  %s!%s  Forced install: %s.\n' "$COLOR_YELLOW" "$NORMAL" "${FORCE_REASON:-a forced reinstall was requested}"
+		printf '     Any existing installation at [%s] will be removed first.\n\n' "$INSTALL_HOME"
+	fi
 	if [ -n "$BOXLANG_PATH" ] || [ -n "$MINISERVER_PATH" ]; then
 		printf '  Installing BoxLang® from local artifacts to [%s]\n' "$INSTALL_HOME"
 	fi

@@ -80,7 +80,8 @@ run_installer "$EXISTING_HOME" "$SANDBOX/existing.log" \
     new --non-interactive --force
 EXISTING="$(cat "$SANDBOX/existing.log")"
 assert_contains 'Existing BoxLang' "$EXISTING" 'existing installation is detected'
-assert_contains 'Continuing with the requested reinstall.' "$EXISTING" 'non-interactive reinstall continues'
+assert_contains 'Reinstalling: ' "$EXISTING" 'non-interactive reinstall states why it is reinstalling'
+assert_contains "'--force' was passed on the command line" "$EXISTING" 'the reinstall message names the --force flag'
 assert_contains 'Ready to explore' "$EXISTING" 'non-interactive reinstall completes'
 
 # --keep-existing exits cleanly
