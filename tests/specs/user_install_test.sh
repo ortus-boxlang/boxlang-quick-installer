@@ -31,7 +31,7 @@ dir="$(sh -c '
     can_install_system_wide() { return 0; }
     java_install_dir' sh "$PROJECT_ROOT" 2>/dev/null)"
 case "$dir" in
-    /opt/java/openjdk-21-jre|/Library/Java/JavaVirtualMachines/openjdk-21-jre) echo "PASS: system access installs Java system-wide" ;;
+    /usr/local/java/openjdk-21-jre|/Library/Java/JavaVirtualMachines/openjdk-21-jre) echo "PASS: system access installs Java system-wide" ;;
     *) fail "expected a system Java directory, got: $dir" ;;
 esac
 

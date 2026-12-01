@@ -13,6 +13,7 @@ _install_boxlang() {
         '--non-interactive[Never prompt for input]' \
         '--verbose[Show detailed task output]' \
         '--keep-existing[Exit cleanly when BoxLang is already installed]' \
+        '--keep-java[With --uninstall, keep the Java the installer put on this machine]' \
         '--interactive[Force the interactive installer]' \
         '--with-jre[Install a Java JRE if not found]' \
         '--without-jre[Skip Java installation]' \
