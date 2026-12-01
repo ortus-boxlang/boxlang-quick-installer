@@ -54,8 +54,13 @@ MENU_CHOICES=()
 # Helpers (loaded locally, from an installed BVM, or from the CDN)
 ###########################################################################
 
-INSTALLER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [[ -f "$INSTALLER_DIR/helpers/helpers.sh" ]]; then
+# When the script is read from a pipe (curl ... | bash) there is no file, BASH_SOURCE is unset, and there is
+# no local copy to load helpers or scripts from. INSTALLER_DIR stays empty in that case.
+INSTALLER_DIR=""
+if [[ -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
+    INSTALLER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fi
+if [[ -n "$INSTALLER_DIR" && -f "$INSTALLER_DIR/helpers/helpers.sh" ]]; then
     # shellcheck disable=SC1091
     source "$INSTALLER_DIR/helpers/helpers.sh"
 elif [[ -f "$BVM_HOME/scripts/helpers.sh" ]]; then
@@ -611,6 +616,7 @@ download_bundle() {
     local scripts_dir="$BVM_HOME/scripts"
     mkdir -p "$scripts_dir"
     if [[ "$LOCAL_INSTALL" == true ]]; then
+        [[ -n "$INSTALLER_DIR" ]] || die "--local installs from a checkout, so run ./src/install-bvm.sh --local instead of piping the script"
         cp -R "$INSTALLER_DIR"/. "$scripts_dir"/
         return 0
     fi
@@ -621,13 +627,13 @@ download_bundle() {
 install_scripts() {
     mkdir -p "$BVM_HOME/bin" "$BVM_HOME/versions" "$BVM_HOME/cache" "$BVM_HOME/scripts"
 
-    if [[ -f "$INSTALLER_DIR/bvm-init.sh" ]]; then
+    if [[ -n "$INSTALLER_DIR" && -f "$INSTALLER_DIR/bvm-init.sh" ]]; then
         cp "$INSTALLER_DIR/bvm-init.sh" "$BVM_INIT_FILE"
     fi
     if [[ ! -f "$BVM_INIT_FILE" ]]; then
         die "BVM initialization file was not found in the installer bundle"
     fi
-    if [[ -f "$INSTALLER_DIR/bvm-init.fish" ]]; then
+    if [[ -n "$INSTALLER_DIR" && -f "$INSTALLER_DIR/bvm-init.fish" ]]; then
         cp "$INSTALLER_DIR/bvm-init.fish" "$BVM_FISH_INIT_FILE"
     fi
     if [[ ! -f "$BVM_FISH_INIT_FILE" ]]; then
