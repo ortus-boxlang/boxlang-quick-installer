@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `bvm` with no arguments shows its help again instead of stopping with `shift: can't shift that many` and "An error occurred. Cleaning up...". This happened on systems where `/bin/sh` is dash, such as Debian and Ubuntu.
+- The closing `source ...` instruction now names the profile file the installer actually updated. It used to say `source ~/.bashrc` while `JAVA_HOME` and `PATH` were written to `~/.profile`, so following it left `boxlang --version` failing with "JAVA_HOME is not set". This applies to `install-boxlang.sh` and `install-bvm.sh`.
+- Installing Java no longer appends the same `JAVA_HOME` block to your profile on every run, and it writes `set -gx` syntax for fish instead of bash `export` lines.
+- The "WSL environment detected" note no longer ends up inside the profile file path.
 - The progress bars now follow the real downloads instead of sitting at 0% and jumping to 100%. This covers the BoxLang runtime step and the Java step in `install-boxlang.sh`, and the runtime and Java steps in `install-bvm.sh`.
 - The Java install no longer prints its download and install details unless `--verbose` is set. They still show live when `sudo` needs to ask for a password.
 - Users without root or working `sudo` can now install. When Java 21 is missing the installer puts it in `~/.local/java` instead of failing on `/opt/java`. Existing Java 21+ installs are still used as before.
