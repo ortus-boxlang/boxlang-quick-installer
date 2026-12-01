@@ -492,23 +492,53 @@ fi
 # Get current installed BoxLang version
 ###########################################################################
 CURRENT_INSTALL_PATH=""
+CURRENT_INSTALL_VERSION=""
+
+# Every place an existing BoxLang can live, one per line. The install target comes first, then
+# whatever is on the PATH (this is how a BVM install at ~/.bvm/current/bin is found), then the
+# standard system and user locations, then BOXLANG_INSTALL_HOME.
+existing_boxlang_candidates() {
+	local bin_dir="${1:-}" install_home="${2:-}" on_path=""
+	[ -z "$bin_dir" ] || printf '%s\n' "$bin_dir/boxlang"
+	[ -z "$install_home" ] || printf '%s\n' "$install_home/bin/boxlang"
+	on_path=$(command -v boxlang 2>/dev/null || printf '')
+	case "$on_path" in
+		/*) printf '%s\n' "$on_path" ;;
+	esac
+	printf '%s\n' \
+		"/usr/local/bin/boxlang" \
+		"$HOME/.local/bin/boxlang" \
+		"/usr/local/boxlang/bin/boxlang" \
+		"$HOME/.local/boxlang/bin/boxlang"
+	[ -z "${BOXLANG_INSTALL_HOME:-}" ] || printf '%s\n' "$BOXLANG_INSTALL_HOME/bin/boxlang"
+	return 0
+}
+
 get_installed_version_at() {
 	local install_home="$1"
 	local bin_dir="$2"
-	local candidate version_output version=""
+	local candidate candidates version_output version="" previous_ifs="$IFS"
 	CURRENT_INSTALL_PATH=""
-	for candidate in "$bin_dir/boxlang" "$install_home/bin/boxlang"; do
+	CURRENT_INSTALL_VERSION=""
+	candidates=$(existing_boxlang_candidates "$bin_dir" "$install_home")
+	# Split on newlines only so a home directory containing spaces stays one candidate
+	IFS='
+'
+	for candidate in $candidates; do
 		[ -n "$candidate" ] || continue
 		[ -x "$candidate" ] || continue
 		version_output=$("$candidate" --version 2>/dev/null || printf '')
 		[ -n "$version_output" ] || continue
 		version=$(extract_semantic_version "$version_output" | xargs 2>/dev/null || printf '')
 		if [ -n "$version" ]; then
+			IFS="$previous_ifs"
 			CURRENT_INSTALL_PATH="$candidate"
+			CURRENT_INSTALL_VERSION="$version"
 			printf '%s' "$version"
 			return 0
 		fi
 	done
+	IFS="$previous_ifs"
 	return 1
 }
 
@@ -1110,7 +1140,12 @@ install_boxlang() {
 		fi
 	fi
 
-	CURRENT_VERSION=$(get_installed_version_at "$INSTALL_HOME" "$INSTALL_BIN" 2>/dev/null) || CURRENT_VERSION=""
+	# Called directly, not in a command substitution, so CURRENT_INSTALL_PATH survives for the message below
+	if get_installed_version_at "$INSTALL_HOME" "$INSTALL_BIN" >/dev/null 2>&1; then
+		CURRENT_VERSION="$CURRENT_INSTALL_VERSION"
+	else
+		CURRENT_VERSION=""
+	fi
 	if [ -n "$CURRENT_VERSION" ]; then
 		handle_existing_installation "$CURRENT_VERSION"
 		case "$INSTALL_DECISION" in
