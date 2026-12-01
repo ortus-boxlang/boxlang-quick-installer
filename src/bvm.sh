@@ -1344,8 +1344,9 @@ trap 'exit 143' TERM
 ###########################################################################
 
 main() {
-    local command="$1"
-    shift || true
+    local command="${1:-}"
+    # POSIX shells (dash, ash) exit on a shift with nothing left, and "|| true" does not stop that
+    if [ "$#" -gt 0 ]; then shift; fi
 
 	setup_colors
 

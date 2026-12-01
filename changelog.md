@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `bvm` with no arguments shows its help again instead of stopping with `shift: can't shift that many` and "An error occurred. Cleaning up...". This happened on systems where `/bin/sh` is dash, such as Debian and Ubuntu.
 - The progress bars now follow the real downloads instead of sitting at 0% and jumping to 100%. This covers the BoxLang runtime step and the Java step in `install-boxlang.sh`, and the runtime and Java steps in `install-bvm.sh`.
 - The Java install no longer prints its download and install details unless `--verbose` is set. They still show live when `sudo` needs to ask for a password.
 - Users without root or working `sudo` can now install. When Java 21 is missing the installer puts it in `~/.local/java` instead of failing on `/opt/java`. Existing Java 21+ installs are still used as before.
