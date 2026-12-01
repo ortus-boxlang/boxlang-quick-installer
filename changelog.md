@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - BVM self-update now invokes `install-bvm --upgrade`, which reinstalls BVM without prompting for a runtime again.
+- Documented the Windows BVM installer URL, `https://install-bvm-windows.boxlang.io`, which redirects to `install-bvm.ps1`. `https://install-bvm.boxlang.io` stays the macOS and Linux URL.
 
 ### Fixed
 
@@ -34,14 +35,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.41.0] - 2026-11-19
 
-## [1.40.0] - 2026-11-04
+### Added
 
-## [1.39.0] - 2026-10-27
+- Module launchers also record their own full path in `BOXLANG_PROCESS_PATH` before running the module. An existing `BOXLANG_PROCESS_PATH` is never overwritten, so a launcher that starts another launcher keeps the outermost path. This works with POSIX `/bin/sh` only, including Alpine BusyBox ash and dash.
+
+## [1.40.0] - 2026-11-04
 
 ### Added
 
 - Module launchers created from a module's `box.json` `boxlang.executable` (and the `.bat` counterpart the PowerShell installer writes) now call BoxLang through an absolute path resolved at install time instead of a bare `boxlang`, so they keep working when BoxLang is not on the caller's `PATH` (for example from a service, cron job, or a shell that never sourced the profile). The launcher still falls back to `boxlang` on `PATH` if the pinned binary later disappears, and `BOXLANG_BINARY` overrides the choice.
-- Module launchers also record their own full path in `BOXLANG_PROCESS_PATH` before running the module. An existing `BOXLANG_PROCESS_PATH` is never overwritten, so a launcher that starts another launcher keeps the outermost path. This works with POSIX `/bin/sh` only, including Alpine BusyBox ash and dash.
 
 ### Fixed
 
@@ -61,17 +63,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.38.0] - 2026-10-26
 
-## [1.37.0] - 2026-10-26
-
-## [1.36.0] - 2026-10-08
-
-## [1.35.0] - 2026-09-16
-
 ### Fixed
 
-- `bx-module` now resolves its helper scripts when it is run through a symlink (such as the `/usr/local/bin/bx-module` link the quick installer creates) even if `BOXLANG_INSTALL_HOME` and `BVM_HOME` are not set, for example under `sudo`, cron, or CI. The legacy `install-bx-module` shim now also follows chains of symlinks addressed by a bare name.
-- `bx-module remove` now deletes the launcher scripts a module installed from its `box.json` `boxlang.executable` / `boxlang.executables` (and their `.bat` wrappers on Windows) from `~/.boxlang/bin` or `./boxlang_modules/.bin`. They are kept, with a warning, when another copy of the module is still installed.
-- `bx-module update <module>` no longer says "All modules are up to date" when nothing matched. It now says the requested modules are up to date, or that none of them are installed.
+- The installers and BVM now retry downloads of helper scripts and release artifacts, so a transient CDN error such as a 500 no longer fails an install outright.
+
+## [1.37.0] - 2026-10-26
 
 ### Added
 
@@ -84,9 +80,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `install-bx-module` now installs a module's `box.json` `dependencies` as **nested modules** inside the module's own `modules/` folder (for example `~/.boxlang/modules/bx-sites/modules/bx-markdown`) instead of beside it in the shared modules folder. Nesting is recursive, nested modules are not added to the shared manifest, and a warning is printed when a nested dependency is already installed elsewhere. Removing a module removes its nested dependencies. A project `box.json` installed with no module names is unchanged. Applies to the bash and PowerShell installers.
 - `install-bx-module --list`, `--outdated` and `--update` now include nested modules, indented under their parent. `--update` reinstalls outdated nested modules in their parent's `modules/` folder.
 
-## [1.36.0] - 2026-10-08
+### Fixed
 
-## [1.35.0] - 2026-09-16
+- `bx-module` now resolves its helper scripts when it is run through a symlink (such as the `/usr/local/bin/bx-module` link the quick installer creates) even if `BOXLANG_INSTALL_HOME` and `BVM_HOME` are not set, for example under `sudo`, cron, or CI. The legacy `install-bx-module` shim now also follows chains of symlinks addressed by a bare name.
+- `bx-module remove` now deletes the launcher scripts a module installed from its `box.json` `boxlang.executable` / `boxlang.executables` (and their `.bat` wrappers on Windows) from `~/.boxlang/bin` or `./boxlang_modules/.bin`. They are kept, with a warning, when another copy of the module is still installed.
+- `bx-module update <module>` no longer says "All modules are up to date" when nothing matched. It now says the requested modules are up to date, or that none of them are installed.
+
+## [1.36.0] - 2026-10-08
 
 ### Fixed
 
@@ -99,10 +99,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fixed `bvm install latest` so it resolves `latest` to a concrete version before downloading and validating checksums, avoiding alias hash mismatches.
 - Fixed `fetch_remote_version` temp-file creation to use a BusyBox-compatible `mktemp` pattern, resolving Alpine CI failures.
+- `install-boxlang.ps1` no longer creates a folder named `box.exe` in place of copying the `box.exe` file when it installs CommandBox.
+- `install-boxlang.bat` run with no arguments no longer breaks the hand-off to `install-boxlang.ps1`. It now passes `latest` as the default version.
+- After `install-boxlang.ps1` checks for an update and you agree to it, the update is now installed with `--force`. It used to tell you to uninstall BoxLang first.
 
 ## [1.34.0] - 2026-08-23
-
-## [1.33.0] - 2026-08-20
 
 ### Added
 

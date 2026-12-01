@@ -161,6 +161,20 @@ apk add --no-cache curl unzip jq openjdk21
 - ✅ Health check and diagnostics
 - ✅ Updated installer UI with Recommended/Custom setup, automatic prerequisites, and `--verbose` details
 
+**Install BVM:**
+
+```bash
+# macOS / Linux
+curl -fsSL https://install-bvm.boxlang.io | bash
+```
+
+```powershell
+# Windows (PowerShell)
+iwr -useb https://install-bvm-windows.boxlang.io | iex
+```
+
+See [BVM-README.md](BVM-README.md) for all BVM install options.
+
 ## ⚙️ Command Options
 
 Here are the available options for the install command.

@@ -55,9 +55,19 @@ The only difference is that BVM adds version management capabilities on top.
 ## 🚀 Quick Start
 
 ```bash
-# Install BVM and add its initialization to your shell profile
+# macOS / Linux: install BVM and add its initialization to your shell profile
 curl -fsSL https://install-bvm.boxlang.io | bash
 ```
+
+```powershell
+# Windows (PowerShell)
+iwr -useb https://install-bvm-windows.boxlang.io | iex
+```
+
+| Platform | URL | Serves |
+|----------|-----|--------|
+| macOS / Linux | `https://install-bvm.boxlang.io` | `install-bvm.sh` |
+| Windows | `https://install-bvm-windows.boxlang.io` | `install-bvm.ps1` |
 
 The installer opens with a **Recommended / Custom** menu. Recommended installs BVM, configures shell integration, installs missing prerequisites and Java 21+, and installs/activates the latest BoxLang runtime. Start a new terminal, or reload your profile, then verify:
 
@@ -151,14 +161,14 @@ chmod +x install-bvm.sh
 
 ```powershell
 # Install BVM via PowerShell one-liner (run in PowerShell as Administrator)
-iwr -useb https://install-bvm.boxlang.io/install-bvm.ps1 | iex
+iwr -useb https://install-bvm-windows.boxlang.io | iex
 
 # Skip the Java check
-$script = iwr -useb https://install-bvm.boxlang.io/install-bvm.ps1
+$script = iwr -useb https://install-bvm-windows.boxlang.io
 & ([scriptblock]::Create($script.Content)) --without-jre
 
 # Install Java 21 automatically when it is missing
-$script = iwr -useb https://install-bvm.boxlang.io/install-bvm.ps1
+$script = iwr -useb https://install-bvm-windows.boxlang.io
 & ([scriptblock]::Create($script.Content)) --with-jre
 
 # Download and run locally
