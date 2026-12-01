@@ -1,4 +1,4 @@
-# BVM (BoxLang Version Manager) Installer for Windows
+﻿# BVM (BoxLang Version Manager) Installer for Windows
 # Description: This script installs BVM and sets up the environment on Windows.
 # Author: BoxLang Team
 # Version: @build.version@
