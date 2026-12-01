@@ -547,12 +547,24 @@ install_java() {
 	if [ -n "$PROFILE_FILE" ]; then
 		printf "${BLUE}⚙️  Updating shell profile: $PROFILE_FILE${NORMAL}\n"
 
-		# Add new environment variables
-		echo "" >> "$PROFILE_FILE"
-		echo "# Java JRE installed by BoxLang installer" >> "$PROFILE_FILE"
-		echo "export JAVA_HOME=\"$JAVA_INSTALL_DIR\"" >> "$PROFILE_FILE"
-		echo "export PATH=\"\$JAVA_HOME/bin:\$PATH\"" >> "$PROFILE_FILE"
-		printf "${GREEN}✅ Updated shell profile${NORMAL}\n"
+		# Add the environment variables once per Java location, in the syntax of the shell that reads the file
+		if grep -Fq "JAVA_HOME=\"$JAVA_INSTALL_DIR\"" "$PROFILE_FILE" 2>/dev/null || grep -Fq "JAVA_HOME \"$JAVA_INSTALL_DIR\"" "$PROFILE_FILE" 2>/dev/null; then
+			printf "${GREEN}✅ Shell profile already sets JAVA_HOME${NORMAL}\n"
+		else
+			echo "" >> "$PROFILE_FILE"
+			echo "# Java JRE installed by BoxLang installer" >> "$PROFILE_FILE"
+			case "$PROFILE_FILE" in
+				*/config.fish)
+					echo "set -gx JAVA_HOME \"$JAVA_INSTALL_DIR\"" >> "$PROFILE_FILE"
+					echo "set -gx PATH \"\$JAVA_HOME/bin\" \$PATH" >> "$PROFILE_FILE"
+					;;
+				*)
+					echo "export JAVA_HOME=\"$JAVA_INSTALL_DIR\"" >> "$PROFILE_FILE"
+					echo "export PATH=\"\$JAVA_HOME/bin:\$PATH\"" >> "$PROFILE_FILE"
+					;;
+			esac
+			printf "${GREEN}✅ Updated shell profile${NORMAL}\n"
+		fi
 		printf "${YELLOW}⚠️  Please run 'source $PROFILE_FILE' or restart your terminal to use the new Java installation${NORMAL}\n"
 	else
 		printf "${YELLOW}⚠️  Could not determine shell profile file. Please manually add:${NORMAL}\n"
@@ -592,7 +604,7 @@ get_shell_profile_file() {
 	local is_wsl=false
 	if [ -f /proc/version ] && grep -q Microsoft /proc/version; then
 		is_wsl=true
-		printf "${BLUE}💡 WSL environment detected${NORMAL}\n"
+		printf "${BLUE}💡 WSL environment detected${NORMAL}\n" >&2
 	fi
 
 	# Determine the profile file based on shell and system
@@ -630,6 +642,16 @@ get_shell_profile_file() {
 
 	# Return the profile file path
 	echo "$profile_file"
+}
+
+# The profile file the installer writes to (JAVA_HOME, PATH), as the user would type it to source it.
+# Always ask get_shell_profile_file, so what we tell the user matches what we changed.
+shell_profile_hint() {
+	hint_file="$(get_shell_profile_file 2>/dev/null)"
+	case "$hint_file" in
+		"$HOME"/*) printf '~/%s\n' "${hint_file#"$HOME"/}" ;;
+		*) printf '%s\n' "$hint_file" ;;
+	esac
 }
 
 ###########################################################################

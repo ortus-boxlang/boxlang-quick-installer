@@ -708,11 +708,7 @@ show_summary() {
     info "BVM $BVM_VERSION is installed."
     printf '\n  %s🚨 Before you use BVM in this terminal, you need to source its initialization script:%s\n' "$COLOR_BOLD" "$COLOR_RESET"
 	printf '\n'
-    case "$SHELL_NAME" in
-        fish) printf '     source ~/.config/fish/config.fish\n' ;;
-        zsh) printf '     source ~/.zshrc\n' ;;
-        *) printf '     source ~/.bashrc\n' ;;
-    esac
+    printf '     source %s\n' "$(shell_profile_hint)"
     printf '\n  %s⚡Quick start:%s\n' "$COLOR_BOLD" "$COLOR_RESET"
     printf '     bvm install latest\n     bvm --help\n     boxlang --version\n'
     printf '\n  %sLearn more: %s%s\n\n' "$COLOR_DIM" "$PRODUCT_URL" "$COLOR_RESET"

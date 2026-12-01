@@ -1282,11 +1282,7 @@ show_install_summary() {
 	ui_info "Shell completions installed"
 	ui_info "Module executable directory: [${BOXLANG_HOME:-$HOME/.boxlang}/bin]"
 	printf '\n  %sTo use BoxLang in this terminal:%s\n' "$BOLD" "$NORMAL"
-	case "${SHELL##*/}" in
-		fish) printf '    source ~/.config/fish/config.fish\n' ;;
-		zsh) printf '    source ~/.zshrc\n' ;;
-		*) printf '    source ~/.bashrc\n' ;;
-	esac
+	printf '    source %s\n' "$(shell_profile_hint)"
 	printf '\n  %sQuick start:%s\n' "$BOLD" "$NORMAL"
 	printf '    boxlang --version\n    boxlang-miniserver --help\n'
 	printf '\n  %sLearn more: %s%s\n\n' "$DIM" "https://boxlang.io" "$NORMAL"
