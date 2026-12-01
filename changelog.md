@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Users without root or working `sudo` can now install. When Java 21 is missing the installer puts it in `~/.local/java` instead of failing on `/opt/java`. Existing Java 21+ installs are still used as before.
+- The installer downloads its helpers into a private temporary directory instead of a fixed `/tmp/helpers.sh`, which broke the next user on the machine when another user had left a copy.
+- Running the installer with `sudo` no longer leaves `~/.boxlang`, the per-user Java and the shell profile owned by root.
 - Snapshot builds of `install-bvm.ps1` now download from `/snapshot`. The Windows BVM snapshot installer used to fetch the stable bundle and `bvm.ps1`, so it did not install the snapshot.
 - The Recommended install now installs Java 21 automatically when it is missing, instead of stopping with "Java 21+ is required. Install it and rerun the installer." `--without-jre` still skips it.
 - After the installer downloads Java, the same run now finds it. Verification used to fail with "BoxLang installation verification failed" because the new `PATH` was lost in a subshell. This applies to both `install-boxlang.sh` and `install-bvm.sh`.

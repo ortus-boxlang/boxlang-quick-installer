@@ -275,7 +275,7 @@ check_java_version() {
 		fi
 	done
 	IFS="$old_ifs"
-	java_candidates="$java_candidates ${JAVA_HOME:-}/bin/java /usr/bin/java /usr/local/bin/java /opt/homebrew/bin/java /Library/Java/JavaVirtualMachines/*/Contents/Home/bin/java /opt/java/openjdk-21-jre/bin/java"
+	java_candidates="$java_candidates ${JAVA_HOME:-}/bin/java /usr/bin/java /usr/local/bin/java /opt/homebrew/bin/java /Library/Java/JavaVirtualMachines/*/Contents/Home/bin/java /opt/java/openjdk-21-jre/bin/java ${HOME:-}/.local/java/openjdk-21-jre/bin/java"
 
 	# If running under sudo, try to get the original user's environment
 	if [ -n "${SUDO_USER:-}" ]; then
@@ -337,12 +337,44 @@ check_java_version() {
 ###########################################################################
 # Java Installation Function
 ###########################################################################
+# True when this user can write system locations: root, or sudo that works (no password needed, or a
+# terminal to ask on). Without either, installing to /opt/java cannot succeed.
+can_install_system_wide() {
+	[ "$(id -u)" -eq 0 ] && return 0
+	command_exists sudo || return 1
+	sudo -n true 2>/dev/null && return 0
+	# sudo can prompt on the terminal even when the script itself is piped
+	[ -t 0 ] && return 0
+	( : < /dev/tty ) 2>/dev/null && return 0
+	return 1
+}
+
 # Where install_java puts the JRE. Printed, so callers can read it with $( ).
+# System location when we can write there, otherwise a per-user one so non-root users still get Java.
 java_install_dir() {
+	if ! can_install_system_wide; then
+		printf '%s\n' "${HOME}/.local/java/openjdk-21-jre"
+		return 0
+	fi
 	case "$(uname -s)" in
 		Darwin) printf '%s\n' "/Library/Java/JavaVirtualMachines/openjdk-21-jre" ;;
 		*) printf '%s\n' "/opt/java/openjdk-21-jre" ;;
 	esac
+}
+
+# Under sudo, HOME can still be the invoking user's home, so files created there end up owned by root.
+# Hand them back to the user who ran sudo so they can keep using them without sudo.
+restore_user_ownership() {
+	[ "$(id -u)" -eq 0 ] || return 0
+	[ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] || return 0
+	owner_home="$(getent passwd "$SUDO_USER" 2>/dev/null | cut -d: -f6)"
+	[ -n "$owner_home" ] && [ "$owner_home" = "${HOME:-}" ] || return 0
+	for owner_path in "$@"; do
+		case "$owner_path" in
+			"$owner_home"/*) [ -e "$owner_path" ] && chown -R "$SUDO_USER:$(id -gn "$SUDO_USER" 2>/dev/null)" "$owner_path" 2>/dev/null ;;
+		esac
+	done
+	return 0
 }
 
 # install_java runs inside run_task, which is a subshell, so the JAVA_HOME and PATH it exports are lost.
@@ -395,7 +427,6 @@ install_java() {
 				JRE_URL="https://github.com/adoptium/temurin21-binaries/releases/download/jdk-${JRE_URL_VERSION}/OpenJDK21U-jre_x64_mac_hotspot_${JRE_FILE_VERSION}.tar.gz"
 				JRE_FILENAME="OpenJDK21U-jre_x64_mac_hotspot_${JRE_FILE_VERSION}.tar.gz"
 			fi
-			JAVA_INSTALL_DIR="$INSTALL_BASE/openjdk-21-jre"
 			;;
 		Linux)
 			INSTALL_BASE="/opt/java"
@@ -428,7 +459,6 @@ install_java() {
 					JRE_FILENAME="OpenJDK21U-jre_x64_linux_hotspot_${JRE_FILE_VERSION}.tar.gz"
 				fi
 			fi
-			JAVA_INSTALL_DIR="$INSTALL_BASE/openjdk-21-jre"
 			;;
 		*)
 			print_error "Unsupported operating system: $OS"
@@ -436,6 +466,7 @@ install_java() {
 			;;
 	esac
 
+	JAVA_INSTALL_DIR="$(java_install_dir)"
 	printf "%s📍 Detected: %s (%s)%s\n" "${BLUE}" "${OS}" "${ARCH}" "${NORMAL}"
 	printf "📥 JRE URL [%s]\n" "${JRE_URL}"
 	printf "📦 JRE Filename [%s]\n" "${JRE_FILENAME}"
@@ -461,9 +492,10 @@ install_java() {
 	if [ "$OS" = "Darwin" ] || [ "$OS" = "Linux" ]; then
 		# Check if we need sudo or if running as root
 		local use_sudo=""
-		if [ "$(id -u)" -ne 0 ] && command_exists sudo; then
-			use_sudo="sudo"
-		fi
+		case "$JAVA_INSTALL_DIR" in
+			"$HOME"/*) ;;
+			*) if [ "$(id -u)" -ne 0 ] && command_exists sudo; then use_sudo="sudo"; fi ;;
+		esac
 
 		if ! $use_sudo mkdir -p "$JAVA_INSTALL_DIR"; then
 			print_error "Failed to create installation directory"
