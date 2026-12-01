@@ -27,6 +27,8 @@ jobs:
     permissions:
       contents: write
       checks: write
+    outputs:
+      installer_version: ${{ steps.version.outputs.installer_version }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
@@ -53,6 +55,24 @@ jobs:
         run: |
           npm install -g markdownlint-cli
           markdownlint changelog.md --fix
+
+      - name: Validate changelog
+        if: env.SNAPSHOT == 'false'
+        run: |
+          # The GitHub release notes are built from this file. A repeated version heading makes the release
+          # action fail ("multiple release notes for ..."), and a release with no entries has nothing to say.
+          # Fail here, before the build is tagged and published.
+          duplicates=$(grep -E '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' changelog.md | sed 's/^## \[\([0-9.]*\)\].*/\1/' | sort | uniq -d)
+          if [ -n "$duplicates" ]; then
+            echo "::error file=changelog.md::Repeated version headings in changelog.md: $(echo $duplicates)"
+            exit 1
+          fi
+          entries=$(awk -v heading="## [${INSTALLER_VERSION}]" 'index($0, heading) == 1 { found = 1; next } /^## \[/ { found = 0 } found && /^- / { count++ } END { print count + 0 }' changelog.md)
+          if [ "$entries" -eq 0 ]; then
+            echo "::error file=changelog.md::changelog.md has no entries for v${INSTALLER_VERSION}. Add them under [Unreleased]."
+            exit 1
+          fi
+          echo "changelog.md has ${entries} entries for v${INSTALLER_VERSION}"
 
       - name: Build the Installer
         run: |
@@ -109,17 +129,6 @@ jobs:
             --distribution-id "$CLOUDFRONT_DISTRIBUTION_DOWNLOADS" \
             --paths "/ortussolutions/boxlang-quick-installer/*"
 
-      - name: Create Github Release
-        uses: taiki-e/create-gh-release-action@v1.11.0
-        if: env.SNAPSHOT == 'false'
-        continue-on-error: true
-        id: create_release
-        with:
-          title: ${{ steps.version.outputs.installer_version }}
-          changelog: changelog.md
-          token: ${{ secrets.GITHUB_TOKEN }}
-          ref: refs/tags/v${{ steps.version.outputs.installer_version }}
-
       - name: Inform Slack
         if: ${{ always() }}
         uses: rtCamp/action-slack-notify@v2
@@ -131,6 +140,40 @@ jobs:
           SLACK_TITLE: "BoxLang Build"
           SLACK_USERNAME: CI
           SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  ##########################################################################################
+  # GitHub Release
+  # A separate job so a failure is visible instead of being swallowed by continue-on-error, and
+  # so it cannot stop the version bump below.
+  ##########################################################################################
+  github_release:
+    name: Create GitHub Release
+    if: needs.publish.result == 'success' && (github.event.workflow_run.head_branch || github.ref_name) != 'development'
+    runs-on: ubuntu-latest
+    needs: [publish]
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: build-artifacts
+          path: .tmp
+
+      - name: Use the finalized changelog
+        run: |
+          cp -vf .tmp/changelog.md changelog.md
+
+      - name: Create Github Release
+        uses: taiki-e/create-gh-release-action@v1.11.0
+        with:
+          title: ${{ needs.publish.outputs.installer_version }}
+          changelog: changelog.md
+          token: ${{ secrets.GITHUB_TOKEN }}
+          ref: refs/tags/v${{ needs.publish.outputs.installer_version }}
 
   ##########################################################################################
   # Prep Next Release

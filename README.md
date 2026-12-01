@@ -27,36 +27,60 @@ The BoxLang Quick Installer provides convenient installation scripts for Mac, Li
 
 ## 🚀 Quick Start
 
-**Mac and Linux:**
+Pick one. Use the **Quick Installer** for a single BoxLang version, or **BVM** to manage several.
+
+### Quick Installer: one BoxLang version
+
+**macOS / Linux**
 
 ```sh
-/bin/sh -c "$(curl -fsSL https://install.boxlang.io)"
-
-# With automatic Java 21  installation
-curl -fsSL https://install.boxlang.io | sh -s -- --with-jre
+curl -fsSL https://install.boxlang.io | sh
 ```
 
-**Windows:**
+**Windows (PowerShell)**
 
 ```powershell
-# Single version (simple)
-powershell -NoExit -Command "iex ((New-Object System.Net.WebClient).DownloadString('https://install-windows.boxlang.io'))"
-
-# Install to a custom location (default: C:\boxlang)
-$env:BOXLANG_INSTALL_HOME = "D:\Tools\BoxLang"
 powershell -NoExit -Command "iex ((New-Object System.Net.WebClient).DownloadString('https://install-windows.boxlang.io'))"
 ```
+
+With a terminal attached it opens a Recommended / Custom menu. Add flags after `sh -s --`, for example `curl -fsSL https://install.boxlang.io | sh -s -- --with-jre`.
+
+| Flag | Effect |
+|------|--------|
+| `--non-interactive` | No prompts, for CI and containers. Upgrades an existing install. |
+| `--with-jre` | Install Java 21 if it is missing |
+| `--without-commandbox` | Skip the CommandBox module |
+| `--keep-existing` | Leave an existing BoxLang alone and exit |
+
+On Windows, set `$env:BOXLANG_INSTALL_HOME = "D:\Tools\BoxLang"` first to change the location (default `C:\boxlang`). All flags are listed under Command Options below.
+
+### BVM: many BoxLang versions
+
+**macOS / Linux**
+
+```sh
+curl -fsSL https://install-bvm.boxlang.io | bash
+```
+
+**Windows (PowerShell)**
+
+```powershell
+iwr -useb https://install-bvm-windows.boxlang.io | iex
+```
+
+Then install and switch versions:
+
+```sh
+bvm install latest
+bvm use latest
+```
+
+See [BVM-README.md](BVM-README.md) for every BVM command and option.
 
 ### Verify Installation
 
-```bash
-# Check BoxLang version
+```sh
 boxlang --version
-
-# Start BoxLang REPL
-boxlang
-
-# Start MiniServer
 boxlang-miniserver --port 8080
 ```
 
@@ -148,6 +172,9 @@ apk add --no-cache curl unzip jq openjdk21
 - ✅ List local and remote versions
 - ✅ Clean uninstall capabilities
 - ✅ Health check and diagnostics
+- ✅ Updated installer UI with Recommended/Custom setup, automatic prerequisites, and `--verbose` details
+
+To install it, see [Quick Start](#-quick-start) and [BVM-README.md](BVM-README.md).
 
 ## ⚙️ Command Options
 
@@ -160,8 +187,8 @@ Here are the available options for the install command.
 | `--check-update` | | Check if a newer version is available |
 | `--system` | | Force system-wide installation (requires sudo) |
 | `--force` | | Force reinstallation even if already installed |
-| `--with-commandbox` | | Install CommandBox without prompting |
-| `--without-commandbox` | | Skip CommandBox installation |
+| `--with-commandbox` | | Install the CommandBox module (default) |
+| `--without-commandbox` | | Skip the CommandBox module |
 | `--boxlang-path <path>` | | Use a local BoxLang JAR or ZIP instead of downloading it |
 | `--miniserver-path <path>` | | Use a local MiniServer JAR or ZIP instead of downloading it |
 | `--installer-scripts-path <path>` | | Use a local installer scripts ZIP or directory instead of downloading it |
@@ -175,6 +202,7 @@ Here are the available options for the install command.
 - Use `--system` when you want to install BoxLang for all users on the system
 - The `--force` option is useful when you need to reinstall or update an existing installation
 - `--yes` answers yes to all prompts and automatically installs CommandBox and Java when needed
+- CommandBox is installed by default through `bx-module bx-cli`, which places it in the user's BoxLang home.
 - `--with-commandbox` and `--without-commandbox` give you explicit control over CommandBox installation
 - `--boxlang-path`, `--miniserver-path`, and `--installer-scripts-path` accept local artifacts; JARs are copied directly and ZIPs are extracted
 - `--non-interactive` skips all prompts and uses each prompt's existing default answer; it is also enabled automatically when standard input is redirected
@@ -236,8 +264,8 @@ Options:
   --check-update        Check if a newer version is available
   --system              Force system-wide installation (requires sudo)
   --force               Force reinstallation even if already installed
-  --with-commandbox     Install CommandBox without prompting
-  --without-commandbox  Skip CommandBox installation
+  --with-commandbox     Install the CommandBox module (default)
+  --without-commandbox  Skip the CommandBox module
   --non-interactive     Never prompt for input (also enabled when input is redirected)
   --with-jre            ✨ Automatically install Java 21 JRE if not found
   --without-jre         ✨ Skip Java installation (manual installation required)

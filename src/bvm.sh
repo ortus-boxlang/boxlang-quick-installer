@@ -282,7 +282,7 @@ list_remote_versions() {
 
     # Try to fetch from GitHub API
     local github_api="https://api.github.com/repos/ortus-boxlang/boxlang/releases"
-    local temp_file=$(mktemp "/tmp/bvm_releases.XXXXXX.json")
+    local temp_file=$(mktemp "/tmp/bvm_releases.XXXXXX")
     trap 'rm -f "$temp_file"' EXIT
 
     if curl -s "$github_api" > "$temp_file" 2>/dev/null && [ -s "$temp_file" ]; then
@@ -1084,12 +1084,10 @@ check_health() {
 # Check for BVM Updates
 ###########################################################################
 check_bvm_updates() {
-    printf "${RED}─────────────────────────────────────────────────────────────────────────────${NORMAL}\n"
-    print_header "🔄 BVM Update Checker"
-    printf "${RED}─────────────────────────────────────────────────────────────────────────────${NORMAL}\n"
     printf "\n"
-
-    print_info "🔍 Checking for BVM updates...\n"
+    print_header "BVM Update Checker"
+    printf "\n"
+	printf "${BLUE}🔍 Checking for BVM updates...${NORMAL}\n"
 
     # Get current version from local version.json in scripts directory
     local current_version=""
@@ -1100,7 +1098,7 @@ check_bvm_updates() {
 
     # Get latest version from remote
     local latest_version=""
-    local temp_file=$(mktemp "/tmp/bvm_version_check.XXXXXX.json")
+    local temp_file=$(mktemp "/tmp/bvm_version_check.XXXXXX")
     trap 'rm -f "$temp_file"' EXIT INT
 
     if curl -s "$VERSION_CHECK_URL" > "$temp_file" 2>/dev/null && [ -s "$temp_file" ]; then
@@ -1133,9 +1131,10 @@ check_bvm_updates() {
 			print_success "🦾 You have the latest version of BVM!"
 			;;
 		1)
-			print_warning "🆙 A newer version of BVM is available!"
+			print_warning "A newer version of BVM is available!"
 			printf "\n"
 			printf "${BOLD}Would you like to upgrade to version [%s]? [Y/n]: ${NORMAL}" "$latest_version"
+			printf "\n"
 			read -r upgrade_response
 
 			case "$upgrade_response" in
@@ -1147,7 +1146,7 @@ check_bvm_updates() {
 					local install_script="$BVM_SCRIPTS_DIR/install-bvm.sh"
 					if [ -x "$install_script" ]; then
 						print_info "⚡Executing upgrade using: $install_script"
-						exec "$install_script"
+						exec "$install_script" --upgrade
 					else
 						print_error "BVM installer script not found at: $install_script"
 						print_info "Please reinstall BVM manually using:"
@@ -1345,8 +1344,9 @@ trap 'exit 143' TERM
 ###########################################################################
 
 main() {
-    local command="$1"
-    shift || true
+    local command="${1:-}"
+    # POSIX shells (dash, ash) exit on a shift with nothing left, and "|| true" does not stop that
+    if [ "$#" -gt 0 ]; then shift; fi
 
 	setup_colors
 

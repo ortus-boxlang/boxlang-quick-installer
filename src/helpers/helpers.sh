@@ -135,23 +135,23 @@ preflight_check() {
 
 			# Determine if we need sudo based on current user privileges
 			local use_sudo=""
-			if [ "$EUID" -ne 0 ]; then
+			if [ "$(id -u)" -ne 0 ]; then
 				use_sudo="sudo"
-				printf "${BLUE}🔐 Running as user (EUID=$EUID), will use sudo${NORMAL}\n"
+				printf "${BLUE}🔐 Running as user (uid=$(id -u)), will use sudo${NORMAL}\n"
 			else
-				printf "${BLUE}👑 Running as root (EUID=$EUID), no sudo needed${NORMAL}\n"
+				printf "${BLUE}👑 Running as root, no sudo needed${NORMAL}\n"
 			fi
 
 			if command_exists apt-get; then
 				printf "${BLUE}   Updating package list...${NORMAL}\n"
 				printf "${BLUE}🔍 Executing: $use_sudo apt update${NORMAL}\n"
-				if ! $use_sudo apt update; then
+				if ! $use_sudo env DEBIAN_FRONTEND=noninteractive apt update; then
 					printf "${RED}❌ Failed to update package list with apt.${NORMAL}\n"
 					return 1
 				fi
 				printf "${BLUE}   Installing dependencies: ${package_deps}...${NORMAL}\n"
 				printf "${BLUE}🔍 Executing: $use_sudo apt install -y ${package_deps}${NORMAL}\n"
-				if ! $use_sudo apt install -y $package_deps; then
+				if ! $use_sudo env DEBIAN_FRONTEND=noninteractive apt install -y $package_deps; then
 					printf "${RED}❌ Failed to install dependencies with apt. Please install them manually.${NORMAL}\n"
 					return 1
 				fi
@@ -275,7 +275,7 @@ check_java_version() {
 		fi
 	done
 	IFS="$old_ifs"
-	java_candidates="$java_candidates ${JAVA_HOME:-}/bin/java /usr/bin/java /usr/local/bin/java /opt/homebrew/bin/java /Library/Java/JavaVirtualMachines/*/Contents/Home/bin/java /opt/java/openjdk-21-jre/bin/java"
+	java_candidates="$java_candidates ${JAVA_HOME:-}/bin/java /usr/bin/java /usr/local/bin/java /opt/homebrew/bin/java /Library/Java/JavaVirtualMachines/*/Contents/Home/bin/java /usr/local/java/openjdk-21-jre/bin/java /opt/java/openjdk-21-jre/bin/java ${HOME:-}/.local/java/openjdk-21-jre/bin/java"
 
 	# If running under sudo, try to get the original user's environment
 	if [ -n "${SUDO_USER:-}" ]; then
@@ -337,6 +337,192 @@ check_java_version() {
 ###########################################################################
 # Java Installation Function
 ###########################################################################
+# True when this user can write system locations: root, or sudo that works (no password needed, or a
+# terminal to ask on). Without either, installing to /usr/local/java cannot succeed.
+can_install_system_wide() {
+	[ "$(id -u)" -eq 0 ] && return 0
+	command_exists sudo || return 1
+	sudo -n true 2>/dev/null && return 0
+	# sudo can prompt on the terminal even when the script itself is piped
+	[ -t 0 ] && return 0
+	( : < /dev/tty ) 2>/dev/null && return 0
+	return 1
+}
+
+# True when a system-level step will make sudo ask for a password, which needs a visible terminal.
+sudo_needs_password() {
+	[ "$(id -u)" -ne 0 ] || return 1
+	can_install_system_wide || return 1
+	sudo -n true 2>/dev/null && return 1
+	return 0
+}
+
+# Same question, asked about installing Java
+java_needs_password() {
+	sudo_needs_password
+}
+
+# Marker file inside a Java folder the installer created. Uninstall only removes Java that has it.
+JAVA_MARKER_NAME=".boxlang-installer"
+
+# Link the java we installed next to the launchers, so every user and every terminal finds it.
+# Only for the system location, and never over an existing java that is not ours.
+link_system_java() {
+	link_java_dir="$1"; link_sudo="$2"
+	case "$link_java_dir" in
+		/usr/local/java/*) ;;
+		*) return 0 ;;
+	esac
+	[ "$(uname -s)" = "Linux" ] || return 0
+	link_path="/usr/local/bin/java"
+	if [ -e "$link_path" ] || [ -L "$link_path" ]; then
+		[ "$(readlink "$link_path" 2>/dev/null)" = "$link_java_dir/bin/java" ] && return 0
+		printf "${YELLOW}⚠️  %s already exists, not replacing it${NORMAL}\n" "$link_path"
+		return 0
+	fi
+	$link_sudo mkdir -p /usr/local/bin 2>/dev/null || true
+	if $link_sudo ln -s "$link_java_dir/bin/java" "$link_path" 2>/dev/null; then
+		printf "${GREEN}✅ Linked %s -> %s/bin/java${NORMAL}\n" "$link_path" "$link_java_dir"
+	fi
+	return 0
+}
+
+# Print the Java folder the installer created on this machine (per-user first), or nothing
+our_java_dir() {
+	for our_dir in "${HOME:-/nonexistent}/.local/java/openjdk-21-jre" "/usr/local/java/openjdk-21-jre" "/opt/java/openjdk-21-jre"; do
+		if [ -f "$our_dir/$JAVA_MARKER_NAME" ]; then
+			printf '%s\n' "$our_dir"
+			return 0
+		fi
+	done
+	return 1
+}
+
+# Remove the Java we installed, and the java link if it points at it. Java that was already on the
+# machine has no marker, so it is never touched.
+remove_installed_java() {
+	removed_any=false
+	for rm_dir in "${HOME:-/nonexistent}/.local/java/openjdk-21-jre" "/usr/local/java/openjdk-21-jre" "/opt/java/openjdk-21-jre"; do
+		[ -f "$rm_dir/$JAVA_MARKER_NAME" ] || continue
+		rm_sudo=""
+		case "$rm_dir" in "$HOME"/*) ;; *) [ "$(id -u)" -eq 0 ] || rm_sudo="sudo" ;; esac
+		if [ -L /usr/local/bin/java ] && [ "$(readlink /usr/local/bin/java)" = "$rm_dir/bin/java" ]; then
+			$rm_sudo rm -f /usr/local/bin/java
+			printf "Removed /usr/local/bin/java\n"
+		fi
+		$rm_sudo rm -rf "$rm_dir"
+		printf "Removed Java installed by the BoxLang installer: %s\n" "$rm_dir"
+		removed_any=true
+	done
+	[ "$removed_any" = true ] || printf "No Java installed by the BoxLang installer was found\n"
+	return 0
+}
+
+BOXLANG_INIT_MARKER="# BoxLang shell initialization"
+
+# Write boxlang-init.sh and boxlang-init.fish into <install_home>/scripts. One place for everything the
+# shell needs: BOXLANG_INSTALL_HOME, BOXLANG_HOME (default ~/.boxlang), JAVA_HOME when we installed Java,
+# PATH, and the completions. Values that depend on the user use $HOME, so any user can source it.
+write_boxlang_init() {
+	init_home="$1"; init_bin="$2"
+	init_dir="$init_home/scripts"
+	mkdir -p "$init_dir" || return 1
+	init_java="$(our_java_dir 2>/dev/null || true)"
+	{
+		echo "# BoxLang shell initialization, generated by the BoxLang installer. Reinstalling rewrites it."
+		echo "export BOXLANG_INSTALL_HOME=\"$init_home\""
+		echo "export BOXLANG_HOME=\"\${BOXLANG_HOME:-\$HOME/.boxlang}\""
+		if [ -n "$init_java" ]; then
+			echo "export JAVA_HOME=\"$init_java\""
+			echo "case \":\$PATH:\" in *\":\$JAVA_HOME/bin:\"*) ;; *) PATH=\"\$JAVA_HOME/bin:\$PATH\" ;; esac"
+		fi
+		echo "case \":\$PATH:\" in *\":$init_bin:\"*) ;; *) PATH=\"$init_bin:\$PATH\" ;; esac"
+		echo "case \":\$PATH:\" in *\":\$BOXLANG_HOME/bin:\"*) ;; *) PATH=\"\$BOXLANG_HOME/bin:\$PATH\" ;; esac"
+		echo "export PATH"
+		echo "[ -s \"\$BOXLANG_HOME/completions/load.sh\" ] && . \"\$BOXLANG_HOME/completions/load.sh\""
+	} > "$init_dir/boxlang-init.sh"
+	{
+		echo "# BoxLang shell initialization, generated by the BoxLang installer. Reinstalling rewrites it."
+		echo "set -gx BOXLANG_INSTALL_HOME \"$init_home\""
+		echo "set -q BOXLANG_HOME; or set -gx BOXLANG_HOME \$HOME/.boxlang"
+		if [ -n "$init_java" ]; then
+			echo "set -gx JAVA_HOME \"$init_java\""
+			echo "contains \$JAVA_HOME/bin \$PATH; or set -gx PATH \$JAVA_HOME/bin \$PATH"
+		fi
+		echo "contains $init_bin \$PATH; or set -gx PATH $init_bin \$PATH"
+		echo "contains \$BOXLANG_HOME/bin \$PATH; or set -gx PATH \$BOXLANG_HOME/bin \$PATH"
+		echo "test -s \$BOXLANG_HOME/completions/load.fish; and source \$BOXLANG_HOME/completions/load.fish"
+	} > "$init_dir/boxlang-init.fish"
+	chmod 644 "$init_dir/boxlang-init.sh" "$init_dir/boxlang-init.fish" 2>/dev/null || true
+}
+
+# Remove our stanza (the marker line and the line after it) from a profile file
+strip_boxlang_stanza() {
+	strip_file="$1"
+	[ -f "$strip_file" ] || return 0
+	grep -Fxq "$BOXLANG_INIT_MARKER" "$strip_file" 2>/dev/null || return 0
+	strip_tmp="$(mktemp "${TMPDIR:-/tmp}/boxlang-profile.XXXXXX")" || return 1
+	awk -v marker="$BOXLANG_INIT_MARKER" 'skip > 0 { skip--; next } $0 == marker { skip = 1; next } { print }' "$strip_file" > "$strip_tmp" \
+		&& cat "$strip_tmp" > "$strip_file"
+	rm -f "$strip_tmp"
+}
+
+# One stanza in the profile of whoever ran the installer. Replaced, not repeated, when the install moves.
+ensure_boxlang_profile_stanza() {
+	stanza_home="$1"
+	stanza_file="$(get_shell_profile_file 2>/dev/null)"
+	[ -n "$stanza_file" ] || return 1
+	strip_boxlang_stanza "$stanza_file"
+	{
+		echo ""
+		echo "$BOXLANG_INIT_MARKER"
+		case "$stanza_file" in
+			*/config.fish) echo "test -s \"$stanza_home/scripts/boxlang-init.fish\"; and source \"$stanza_home/scripts/boxlang-init.fish\"" ;;
+			*) echo "[ -s \"$stanza_home/scripts/boxlang-init.sh\" ] && . \"$stanza_home/scripts/boxlang-init.sh\"" ;;
+		esac
+	} >> "$stanza_file"
+	printf '%s\n' "$stanza_file"
+}
+
+# Where install_java puts the JRE. Printed, so callers can read it with $( ).
+# System location when we can write there, otherwise a per-user one so non-root users still get Java.
+java_install_dir() {
+	if ! can_install_system_wide; then
+		printf '%s\n' "${HOME}/.local/java/openjdk-21-jre"
+		return 0
+	fi
+	case "$(uname -s)" in
+		Darwin) printf '%s\n' "/Library/Java/JavaVirtualMachines/openjdk-21-jre" ;;
+		*) printf '%s\n' "/usr/local/java/openjdk-21-jre" ;;
+	esac
+}
+
+# Under sudo, HOME can still be the invoking user's home, so files created there end up owned by root.
+# Hand them back to the user who ran sudo so they can keep using them without sudo.
+restore_user_ownership() {
+	[ "$(id -u)" -eq 0 ] || return 0
+	[ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] || return 0
+	owner_home="$(getent passwd "$SUDO_USER" 2>/dev/null | cut -d: -f6)"
+	[ -n "$owner_home" ] && [ "$owner_home" = "${HOME:-}" ] || return 0
+	for owner_path in "$@"; do
+		case "$owner_path" in
+			"$owner_home"/*) [ -e "$owner_path" ] && chown -R "$SUDO_USER:$(id -gn "$SUDO_USER" 2>/dev/null)" "$owner_path" 2>/dev/null ;;
+		esac
+	done
+	return 0
+}
+
+# install_java runs inside run_task, which is a subshell, so the JAVA_HOME and PATH it exports are lost.
+# Call this in the main shell after a successful install so later steps (like verification) find Java.
+use_installed_java() {
+	use_java_dir="$(java_install_dir)"
+	[ -x "$use_java_dir/bin/java" ] || return 1
+	JAVA_HOME="$use_java_dir"
+	export JAVA_HOME
+	PATH="$use_java_dir/bin:$PATH"
+	export PATH
+}
+
 install_java() {
 
 	# Detect OS and architecture
@@ -376,10 +562,9 @@ install_java() {
 				JRE_URL="https://github.com/adoptium/temurin21-binaries/releases/download/jdk-${JRE_URL_VERSION}/OpenJDK21U-jre_x64_mac_hotspot_${JRE_FILE_VERSION}.tar.gz"
 				JRE_FILENAME="OpenJDK21U-jre_x64_mac_hotspot_${JRE_FILE_VERSION}.tar.gz"
 			fi
-			JAVA_INSTALL_DIR="$INSTALL_BASE/openjdk-21-jre"
 			;;
 		Linux)
-			INSTALL_BASE="/opt/java"
+			INSTALL_BASE="/usr/local/java"
 
 			# Detect if this is Alpine Linux (musl-based)
 			local LIBC_TYPE="glibc"
@@ -409,7 +594,6 @@ install_java() {
 					JRE_FILENAME="OpenJDK21U-jre_x64_linux_hotspot_${JRE_FILE_VERSION}.tar.gz"
 				fi
 			fi
-			JAVA_INSTALL_DIR="$INSTALL_BASE/openjdk-21-jre"
 			;;
 		*)
 			print_error "Unsupported operating system: $OS"
@@ -417,6 +601,7 @@ install_java() {
 			;;
 	esac
 
+	JAVA_INSTALL_DIR="$(java_install_dir)"
 	printf "%s📍 Detected: %s (%s)%s\n" "${BLUE}" "${OS}" "${ARCH}" "${NORMAL}"
 	printf "📥 JRE URL [%s]\n" "${JRE_URL}"
 	printf "📦 JRE Filename [%s]\n" "${JRE_FILENAME}"
@@ -442,9 +627,10 @@ install_java() {
 	if [ "$OS" = "Darwin" ] || [ "$OS" = "Linux" ]; then
 		# Check if we need sudo or if running as root
 		local use_sudo=""
-		if [ "$EUID" -ne 0 ] && command_exists sudo; then
-			use_sudo="sudo"
-		fi
+		case "$JAVA_INSTALL_DIR" in
+			"$HOME"/*) ;;
+			*) if [ "$(id -u)" -ne 0 ] && command_exists sudo; then use_sudo="sudo"; fi ;;
+		esac
 
 		if ! $use_sudo mkdir -p "$JAVA_INSTALL_DIR"; then
 			print_error "Failed to create installation directory"
@@ -491,17 +677,34 @@ install_java() {
 
 	# Set up environment variables
 	local JAVA_BIN="$JAVA_INSTALL_DIR/bin"
-	local PROFILE_FILE=$(get_shell_profile_file)
+	local PROFILE_FILE=""
+	[ "${JAVA_PROFILE:-yes}" != yes ] || PROFILE_FILE=$(get_shell_profile_file)
+
+	# Remember that we installed this Java, so uninstall removes only what we put here
+	$use_sudo touch "$JAVA_INSTALL_DIR/$JAVA_MARKER_NAME" 2>/dev/null || true
+	link_system_java "$JAVA_INSTALL_DIR" "$use_sudo"
 
 	if [ -n "$PROFILE_FILE" ]; then
 		printf "${BLUE}⚙️  Updating shell profile: $PROFILE_FILE${NORMAL}\n"
 
-		# Add new environment variables
-		echo "" >> "$PROFILE_FILE"
-		echo "# Java JRE installed by BoxLang installer" >> "$PROFILE_FILE"
-		echo "export JAVA_HOME=\"$JAVA_INSTALL_DIR\"" >> "$PROFILE_FILE"
-		echo "export PATH=\"\$JAVA_HOME/bin:\$PATH\"" >> "$PROFILE_FILE"
-		printf "${GREEN}✅ Updated shell profile${NORMAL}\n"
+		# Add the environment variables once per Java location, in the syntax of the shell that reads the file
+		if grep -Fq "JAVA_HOME=\"$JAVA_INSTALL_DIR\"" "$PROFILE_FILE" 2>/dev/null || grep -Fq "JAVA_HOME \"$JAVA_INSTALL_DIR\"" "$PROFILE_FILE" 2>/dev/null; then
+			printf "${GREEN}✅ Shell profile already sets JAVA_HOME${NORMAL}\n"
+		else
+			echo "" >> "$PROFILE_FILE"
+			echo "# Java JRE installed by BoxLang installer" >> "$PROFILE_FILE"
+			case "$PROFILE_FILE" in
+				*/config.fish)
+					echo "set -gx JAVA_HOME \"$JAVA_INSTALL_DIR\"" >> "$PROFILE_FILE"
+					echo "set -gx PATH \"\$JAVA_HOME/bin\" \$PATH" >> "$PROFILE_FILE"
+					;;
+				*)
+					echo "export JAVA_HOME=\"$JAVA_INSTALL_DIR\"" >> "$PROFILE_FILE"
+					echo "export PATH=\"\$JAVA_HOME/bin:\$PATH\"" >> "$PROFILE_FILE"
+					;;
+			esac
+			printf "${GREEN}✅ Updated shell profile${NORMAL}\n"
+		fi
 		printf "${YELLOW}⚠️  Please run 'source $PROFILE_FILE' or restart your terminal to use the new Java installation${NORMAL}\n"
 	else
 		printf "${YELLOW}⚠️  Could not determine shell profile file. Please manually add:${NORMAL}\n"
@@ -541,7 +744,7 @@ get_shell_profile_file() {
 	local is_wsl=false
 	if [ -f /proc/version ] && grep -q Microsoft /proc/version; then
 		is_wsl=true
-		printf "${BLUE}💡 WSL environment detected${NORMAL}\n"
+		printf "${BLUE}💡 WSL environment detected${NORMAL}\n" >&2
 	fi
 
 	# Determine the profile file based on shell and system
@@ -579,6 +782,16 @@ get_shell_profile_file() {
 
 	# Return the profile file path
 	echo "$profile_file"
+}
+
+# The profile file the installer writes to (JAVA_HOME, PATH), as the user would type it to source it.
+# Always ask get_shell_profile_file, so what we tell the user matches what we changed.
+shell_profile_hint() {
+	hint_file="$(get_shell_profile_file 2>/dev/null)"
+	case "$hint_file" in
+		"$HOME"/*) printf '~/%s\n' "${hint_file#"$HOME"/}" ;;
+		*) printf '%s\n' "$hint_file" ;;
+	esac
 }
 
 ###########################################################################

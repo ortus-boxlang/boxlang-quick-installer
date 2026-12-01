@@ -9,16 +9,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `install-boxlang --uninstall` removes the shell initialization stanza, and removes the Java the installer installed (the folder it created and the `/usr/local/bin/java` link). A Java that was already on the machine is never removed. Use `--uninstall --keep-java` to keep it.
+- Added the Strata-style UI to `install-boxlang.sh` and `install-boxlang.ps1`: branded banner, Recommended/Custom setup, installation plan, task progress, detailed log, and `--verbose` output.
+- CommandBox is now installed by default via `bx-module bx-cli`, which installs it into the user's BoxLang home. `bx-module` also accepts `bx-cli` as an alias for installing the `bx-cli` module.
+- `install-boxlang.sh` and `install-boxlang.ps1` now detect existing BoxLang installations. Interactive installs ask whether to reinstall, keep, uninstall, or choose another path; non-interactive installs continue with the requested reinstall.
+- Added `--non-interactive`, `--verbose`, `--keep-existing`, and `--interactive` to the BoxLang installer. Container builds should use `--non-interactive`.
+- Improved BVM installer UI: a branded banner, Recommended/Custom setup menus, a task plan, layered progress, and a `--verbose` mode that streams detailed task output. Normal installs hide background output, keep a log, and surface it only on failure or warnings.
+- Recommended installs now install missing command dependencies and Java 21+, then install and activate the latest BoxLang runtime. Custom mode can opt out of shell integration, Java, or the runtime.
+- Windows Java auto-install now uses a user-scoped JRE when the installer is not elevated; `install-jre.ps1` accepts `-Scope User|Machine`.
+- Added `--non-interactive`, `--verbose`, `--bvm-home`, `--with-runtime`, `--without-runtime`, `--with-shell`, `--without-shell`, and `--upgrade`; existing `--yes`/`-y`, `--with-jre`, `--without-jre`, `--force`, and `--local` remain supported.
+
+### Changed
+
+- The quick installer now keeps everything the shell needs in one file, `<install>/scripts/boxlang-init.sh` (and `boxlang-init.fish`), loaded from a single marked stanza in the profile of whoever ran the installer. It sets `BOXLANG_INSTALL_HOME`, `BOXLANG_HOME` (default `~/.boxlang`) and, when the installer put Java on the machine, `JAVA_HOME`, and adds the BoxLang directories to `PATH` and loads the completions. Reinstalling rewrites the file and replaces the stanza instead of adding more blocks. Blocks left by older installs are not touched.
+- On Linux the installer now puts Java in `/usr/local/java/openjdk-21-jre` instead of `/opt/java/openjdk-21-jre`. Existing Java under `/opt/java` is still found.
+- A system-wide install links the Java it installed to `/usr/local/bin/java`, next to the `boxlang` launchers, so every user and every terminal finds it. It never replaces an existing `java`, and is never created when Java was already on the machine.
+- BVM self-update now invokes `install-bvm --upgrade`, which reinstalls BVM without prompting for a runtime again.
+- Documented the Windows BVM installer URL, `https://install-bvm-windows.boxlang.io`, which redirects to `install-bvm.ps1`. `https://install-bvm.boxlang.io` stays the macOS and Linux URL.
+- Rewrote the README Quick Start as one short section for the Quick Installer and one for BVM, each with the macOS / Linux and Windows commands.
+
+### Fixed
+
+- `install-bvm.sh` no longer streams the whole `apt` output while installing dependencies unless `--verbose` is set. It still shows live when `sudo` has to ask for a password so the prompt is not hidden, and `apt` now runs non-interactively, which removes the `debconf` noise.
+- A check that is allowed to fail, such as "is Java 21 installed?", now prints `Java 21+ not found` and carries on, instead of printing `Failed: Verified Java 21+`. This applies to `install-boxlang.sh` and `install-bvm.sh`. A real failure still prints its output and `Failed:`.
+- `install-boxlang.sh` resets its per-task output settings after every task, so a setting for one task can never leak into the next in shells that keep prefix assignments after a function call.
+- `bvm` with no arguments shows its help again instead of stopping with `shift: can't shift that many` and "An error occurred. Cleaning up...". This happened on systems where `/bin/sh` is dash, such as Debian and Ubuntu.
+- The closing `source ...` instruction now names the profile file the installer actually updated. It used to say `source ~/.bashrc` while `JAVA_HOME` and `PATH` were written to `~/.profile`, so following it left `boxlang --version` failing with "JAVA_HOME is not set". This applies to `install-boxlang.sh` and `install-bvm.sh`.
+- Installing Java no longer appends the same `JAVA_HOME` block to your profile on every run, and it writes `set -gx` syntax for fish instead of bash `export` lines.
+- The "WSL environment detected" note no longer ends up inside the profile file path.
+- The progress bars now follow the real downloads instead of sitting at 0% and jumping to 100%. This covers the BoxLang runtime step and the Java step in `install-boxlang.sh`, and the runtime and Java steps in `install-bvm.sh`.
+- The Java install no longer prints its download and install details unless `--verbose` is set. They still show live when `sudo` needs to ask for a password.
+- Users without root or working `sudo` can now install. When Java 21 is missing the installer puts it in `~/.local/java` instead of failing on `/opt/java`. Existing Java 21+ installs are still used as before.
+- The installer downloads its helpers into a private temporary directory instead of a fixed `/tmp/helpers.sh`, which broke the next user on the machine when another user had left a copy.
+- Running the installer with `sudo` no longer leaves `~/.boxlang`, the per-user Java and the shell profile owned by root.
+- Snapshot builds of `install-bvm.ps1` now download from `/snapshot`. The Windows BVM snapshot installer used to fetch the stable bundle and `bvm.ps1`, so it did not install the snapshot.
+- The Recommended install now installs Java 21 automatically when it is missing, instead of stopping with "Java 21+ is required. Install it and rerun the installer." `--without-jre` still skips it.
+- After the installer downloads Java, the same run now finds it. Verification used to fail with "BoxLang installation verification failed" because the new `PATH` was lost in a subshell. This applies to both `install-boxlang.sh` and `install-bvm.sh`.
+- The helpers no longer use `$EUID`, which `sh` does not define. That caused `[: Illegal number:` errors and `Running as root (EUID=)`.
+- `install-bvm.sh` works again when it is piped to bash (`curl -fsSL https://install-bvm.boxlang.io | bash`). It stopped with `BASH_SOURCE[0]: unbound variable` before doing anything. A piped script has no local copy, so `--local` now says it needs a checkout instead of copying from `/`.
+- `install-bvm.ps1` is saved with a UTF-8 BOM again. Without it Windows PowerShell 5.1 read the file as ANSI, so characters such as the check mark became smart quotes and the script did not parse.
+- `install-boxlang.sh` and `install-boxlang.ps1` find an existing BoxLang wherever it lives: the install target, the `PATH` (so a BVM install is seen), `/usr/local`, `~/.local` and `BOXLANG_INSTALL_HOME`. They only looked at the install target, so an existing install in any other place was reported as not installed and replaced. The message now names where the existing install was found, and a home directory containing spaces no longer breaks the search.
+- `install-boxlang.ps1 --keep-existing` now detects the existing install, so it exits cleanly instead of reinstalling. The detection was skipped whenever the flag was given.
+- `install-boxlang.ps1` no longer throws "Cannot find drive" when the install location is on a drive that does not exist.
+- The installers no longer fail on Alpine with `mktemp: Invalid argument`. BusyBox `mktemp` only accepts a template that ends in `XXXXXX`, so the log file templates in `install-boxlang.sh` and `install-bvm.sh`, and two temp files in `bvm.sh`, no longer end in `.log` or `.json`.
+
 ## [1.41.0] - 2026-11-19
 
-## [1.40.0] - 2026-11-04
+### Added
 
-## [1.39.0] - 2026-10-27
+- Module launchers also record their own full path in `BOXLANG_PROCESS_PATH` before running the module. An existing `BOXLANG_PROCESS_PATH` is never overwritten, so a launcher that starts another launcher keeps the outermost path. This works with POSIX `/bin/sh` only, including Alpine BusyBox ash and dash.
+
+## [1.40.0] - 2026-11-04
 
 ### Added
 
 - Module launchers created from a module's `box.json` `boxlang.executable` (and the `.bat` counterpart the PowerShell installer writes) now call BoxLang through an absolute path resolved at install time instead of a bare `boxlang`, so they keep working when BoxLang is not on the caller's `PATH` (for example from a service, cron job, or a shell that never sourced the profile). The launcher still falls back to `boxlang` on `PATH` if the pinned binary later disappears, and `BOXLANG_BINARY` overrides the choice.
-- Module launchers also record their own full path in `BOXLANG_PROCESS_PATH` before running the module. An existing `BOXLANG_PROCESS_PATH` is never overwritten, so a launcher that starts another launcher keeps the outermost path. This works with POSIX `/bin/sh` only, including Alpine BusyBox ash and dash.
 
 ### Fixed
 
@@ -38,17 +85,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.38.0] - 2026-10-26
 
-## [1.37.0] - 2026-10-26
-
-## [1.36.0] - 2026-10-08
-
-## [1.35.0] - 2026-09-16
-
 ### Fixed
 
-- `bx-module` now resolves its helper scripts when it is run through a symlink (such as the `/usr/local/bin/bx-module` link the quick installer creates) even if `BOXLANG_INSTALL_HOME` and `BVM_HOME` are not set, for example under `sudo`, cron, or CI. The legacy `install-bx-module` shim now also follows chains of symlinks addressed by a bare name.
-- `bx-module remove` now deletes the launcher scripts a module installed from its `box.json` `boxlang.executable` / `boxlang.executables` (and their `.bat` wrappers on Windows) from `~/.boxlang/bin` or `./boxlang_modules/.bin`. They are kept, with a warning, when another copy of the module is still installed.
-- `bx-module update <module>` no longer says "All modules are up to date" when nothing matched. It now says the requested modules are up to date, or that none of them are installed.
+- The installers and BVM now retry downloads of helper scripts and release artifacts, so a transient CDN error such as a 500 no longer fails an install outright.
+
+## [1.37.0] - 2026-10-26
 
 ### Added
 
@@ -61,9 +102,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `install-bx-module` now installs a module's `box.json` `dependencies` as **nested modules** inside the module's own `modules/` folder (for example `~/.boxlang/modules/bx-sites/modules/bx-markdown`) instead of beside it in the shared modules folder. Nesting is recursive, nested modules are not added to the shared manifest, and a warning is printed when a nested dependency is already installed elsewhere. Removing a module removes its nested dependencies. A project `box.json` installed with no module names is unchanged. Applies to the bash and PowerShell installers.
 - `install-bx-module --list`, `--outdated` and `--update` now include nested modules, indented under their parent. `--update` reinstalls outdated nested modules in their parent's `modules/` folder.
 
-## [1.36.0] - 2026-10-08
+### Fixed
 
-## [1.35.0] - 2026-09-16
+- `bx-module` now resolves its helper scripts when it is run through a symlink (such as the `/usr/local/bin/bx-module` link the quick installer creates) even if `BOXLANG_INSTALL_HOME` and `BVM_HOME` are not set, for example under `sudo`, cron, or CI. The legacy `install-bx-module` shim now also follows chains of symlinks addressed by a bare name.
+- `bx-module remove` now deletes the launcher scripts a module installed from its `box.json` `boxlang.executable` / `boxlang.executables` (and their `.bat` wrappers on Windows) from `~/.boxlang/bin` or `./boxlang_modules/.bin`. They are kept, with a warning, when another copy of the module is still installed.
+- `bx-module update <module>` no longer says "All modules are up to date" when nothing matched. It now says the requested modules are up to date, or that none of them are installed.
+
+## [1.36.0] - 2026-10-08
 
 ### Fixed
 
@@ -76,10 +121,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fixed `bvm install latest` so it resolves `latest` to a concrete version before downloading and validating checksums, avoiding alias hash mismatches.
 - Fixed `fetch_remote_version` temp-file creation to use a BusyBox-compatible `mktemp` pattern, resolving Alpine CI failures.
+- `install-boxlang.ps1` no longer creates a folder named `box.exe` in place of copying the `box.exe` file when it installs CommandBox.
+- `install-boxlang.bat` run with no arguments no longer breaks the hand-off to `install-boxlang.ps1`. It now passes `latest` as the default version.
+- After `install-boxlang.ps1` checks for an update and you agree to it, the update is now installed with `--force`. It used to tell you to uninstall BoxLang first.
 
 ## [1.34.0] - 2026-08-23
-
-## [1.33.0] - 2026-08-20
 
 ### Added
 
