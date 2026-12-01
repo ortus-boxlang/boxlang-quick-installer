@@ -24,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - BVM self-update now invokes `install-bvm --upgrade`, which reinstalls BVM without prompting for a runtime again.
 
+### Fixed
+
+- `install-boxlang.sh` and `install-boxlang.ps1` find an existing BoxLang wherever it lives: the install target, the `PATH` (so a BVM install is seen), `/usr/local`, `~/.local` and `BOXLANG_INSTALL_HOME`. They only looked at the install target, so an existing install in any other place was reported as not installed and replaced. The message now names where the existing install was found, and a home directory containing spaces no longer breaks the search.
+- `install-boxlang.ps1 --keep-existing` now detects the existing install, so it exits cleanly instead of reinstalling. The detection was skipped whenever the flag was given.
+- `install-boxlang.ps1` no longer throws "Cannot find drive" when the install location is on a drive that does not exist.
+
 ## [1.41.0] - 2026-11-19
 
 ## [1.40.0] - 2026-11-04
