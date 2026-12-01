@@ -382,7 +382,7 @@ progress_bar() {
 	printf '\r  %s%s%s  %-34s [%s%s] %s%3s%%%s\033[K' "$ui_marker_color" "$ui_marker" "$NORMAL" "$ui_label" "$ui_ribbon" "$NORMAL" "$ui_marker_color" "$ui_percent" "$NORMAL"
 }
 
-run_task() {
+run_task_inner() {
 	ui_label="$1"; shift
 	ui_result=0
 	[ -z "$LOG_FILE" ] || printf '\n--- %s ---\n' "$ui_label" >> "$LOG_FILE"
@@ -427,6 +427,11 @@ run_task() {
 		cat "$TASK_OUTPUT_FILE" >> "$LOG_FILE"
 	fi
 	if [ "$ui_result" -ne 0 ]; then
+		# A check that is allowed to fail (for example "is Java installed?") says what happens next instead
+		if [ -n "${TASK_MISS_LABEL:-}" ]; then
+			printf '  %s→%s  %s\n' "$COLOR_CYAN" "$NORMAL" "$TASK_MISS_LABEL"
+			return "$ui_result"
+		fi
 		cat "$TASK_OUTPUT_FILE" >&2
 		printf '  %s×%s  Failed: %s\n' "$COLOR_RED" "$NORMAL" "$ui_label" >&2
 		return "$ui_result"
@@ -437,6 +442,18 @@ run_task() {
 	else
 		ui_info "$ui_label"
 	fi
+}
+
+# Per-task settings arrive as prefix assignments before the call. Bash in POSIX mode, which is
+# /bin/sh on macOS, keeps them after a function call, so reset them here and they never leak into the next task.
+run_task() {
+	run_task_inner "$@"
+	ui_task_status=$?
+	TASK_OUTPUT=quiet
+	TASK_PROGRESS=no
+	TASK_DOWNLOADS=1
+	TASK_MISS_LABEL=""
+	return "$ui_task_status"
 }
 
 ui_cleanup() {
@@ -1047,7 +1064,7 @@ install_boxlang() {
 	if [ "$JAVA_INSTALL_MODE" = skip ]; then
 		ui_note "Java checks skipped. BoxLang will not run until Java 21+ is installed."
 	else
-		if ! run_task "Verified Java 21+" check_java_version; then
+		if ! TASK_MISS_LABEL="Java 21+ not found" run_task "Verified Java 21+" check_java_version; then
 			if [ "$JAVA_INSTALL_MODE" = automatic ]; then
 				# Show the output live only when sudo may ask for a password, so the prompt is not hidden
 				ui_java_output=quiet

@@ -145,13 +145,13 @@ preflight_check() {
 			if command_exists apt-get; then
 				printf "${BLUE}   Updating package list...${NORMAL}\n"
 				printf "${BLUE}🔍 Executing: $use_sudo apt update${NORMAL}\n"
-				if ! $use_sudo apt update; then
+				if ! $use_sudo env DEBIAN_FRONTEND=noninteractive apt update; then
 					printf "${RED}❌ Failed to update package list with apt.${NORMAL}\n"
 					return 1
 				fi
 				printf "${BLUE}   Installing dependencies: ${package_deps}...${NORMAL}\n"
 				printf "${BLUE}🔍 Executing: $use_sudo apt install -y ${package_deps}${NORMAL}\n"
-				if ! $use_sudo apt install -y $package_deps; then
+				if ! $use_sudo env DEBIAN_FRONTEND=noninteractive apt install -y $package_deps; then
 					printf "${RED}❌ Failed to install dependencies with apt. Please install them manually.${NORMAL}\n"
 					return 1
 				fi
@@ -349,12 +349,17 @@ can_install_system_wide() {
 	return 1
 }
 
-# True when installing Java will make sudo ask for a password, which needs a visible terminal.
-java_needs_password() {
+# True when a system-level step will make sudo ask for a password, which needs a visible terminal.
+sudo_needs_password() {
 	[ "$(id -u)" -ne 0 ] || return 1
 	can_install_system_wide || return 1
 	sudo -n true 2>/dev/null && return 1
 	return 0
+}
+
+# Same question, asked about installing Java
+java_needs_password() {
+	sudo_needs_password
 }
 
 # Marker file inside a Java folder the installer created. Uninstall only removes Java that has it.
