@@ -135,11 +135,11 @@ preflight_check() {
 
 			# Determine if we need sudo based on current user privileges
 			local use_sudo=""
-			if [ "$EUID" -ne 0 ]; then
+			if [ "$(id -u)" -ne 0 ]; then
 				use_sudo="sudo"
-				printf "${BLUE}🔐 Running as user (EUID=$EUID), will use sudo${NORMAL}\n"
+				printf "${BLUE}🔐 Running as user (uid=$(id -u)), will use sudo${NORMAL}\n"
 			else
-				printf "${BLUE}👑 Running as root (EUID=$EUID), no sudo needed${NORMAL}\n"
+				printf "${BLUE}👑 Running as root, no sudo needed${NORMAL}\n"
 			fi
 
 			if command_exists apt-get; then
@@ -337,6 +337,25 @@ check_java_version() {
 ###########################################################################
 # Java Installation Function
 ###########################################################################
+# Where install_java puts the JRE. Printed, so callers can read it with $( ).
+java_install_dir() {
+	case "$(uname -s)" in
+		Darwin) printf '%s\n' "/Library/Java/JavaVirtualMachines/openjdk-21-jre" ;;
+		*) printf '%s\n' "/opt/java/openjdk-21-jre" ;;
+	esac
+}
+
+# install_java runs inside run_task, which is a subshell, so the JAVA_HOME and PATH it exports are lost.
+# Call this in the main shell after a successful install so later steps (like verification) find Java.
+use_installed_java() {
+	use_java_dir="$(java_install_dir)"
+	[ -x "$use_java_dir/bin/java" ] || return 1
+	JAVA_HOME="$use_java_dir"
+	export JAVA_HOME
+	PATH="$use_java_dir/bin:$PATH"
+	export PATH
+}
+
 install_java() {
 
 	# Detect OS and architecture
@@ -442,7 +461,7 @@ install_java() {
 	if [ "$OS" = "Darwin" ] || [ "$OS" = "Linux" ]; then
 		# Check if we need sudo or if running as root
 		local use_sudo=""
-		if [ "$EUID" -ne 0 ] && command_exists sudo; then
+		if [ "$(id -u)" -ne 0 ] && command_exists sudo; then
 			use_sudo="sudo"
 		fi
 

@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Recommended install now installs Java 21 automatically when it is missing, instead of stopping with "Java 21+ is required. Install it and rerun the installer." `--without-jre` still skips it.
+- After the installer downloads Java, the same run now finds it. Verification used to fail with "BoxLang installation verification failed" because the new `PATH` was lost in a subshell. This applies to both `install-boxlang.sh` and `install-bvm.sh`.
+- The helpers no longer use `$EUID`, which `sh` does not define. That caused `[: Illegal number:` errors and `Running as root (EUID=)`.
 - `install-bvm.ps1` is saved with a UTF-8 BOM again. Without it Windows PowerShell 5.1 read the file as ANSI, so characters such as the check mark became smart quotes and the script did not parse.
 - `install-boxlang.sh` and `install-boxlang.ps1` find an existing BoxLang wherever it lives: the install target, the `PATH` (so a BVM install is seen), `/usr/local`, `~/.local` and `BOXLANG_INSTALL_HOME`. They only looked at the install target, so an existing install in any other place was reported as not installed and replaced. The message now names where the existing install was found, and a home directory containing spaces no longer breaks the search.
 - `install-boxlang.ps1 --keep-existing` now detects the existing install, so it exits cleanly instead of reinstalling. The detection was skipped whenever the flag was given.
