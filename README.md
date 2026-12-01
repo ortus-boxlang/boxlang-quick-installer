@@ -27,47 +27,60 @@ The BoxLang Quick Installer provides convenient installation scripts for Mac, Li
 
 ## 🚀 Quick Start
 
-**Mac and Linux:**
+Pick one. Use the **Quick Installer** for a single BoxLang version, or **BVM** to manage several.
+
+### Quick Installer: one BoxLang version
+
+**macOS / Linux**
 
 ```sh
-/bin/sh -c "$(curl -fsSL https://install.boxlang.io)"
-
-# With automatic Java 21 installation
-curl -fsSL https://install.boxlang.io | sh -s -- --with-jre
+curl -fsSL https://install.boxlang.io | sh
 ```
 
-The installer uses an interactive Recommended/Custom flow when a controlling terminal is available, including the `curl ... | sh` form above. If BoxLang is already installed, interactive mode asks whether to reinstall, keep, uninstall, or change the install path.
-
-For container builds and other headless automation, add `--non-interactive`. This skips all prompts and upgrades/reinstalls an existing BoxLang installation instead of exiting:
-
-```sh
-curl -fsSL https://install.boxlang.io | /bin/bash -s -- \
-  "$BOXLANG_VERSION" \
-  --without-commandbox \
-  --non-interactive
-```
-
-**Windows:**
+**Windows (PowerShell)**
 
 ```powershell
-# Single version (simple)
-powershell -NoExit -Command "iex ((New-Object System.Net.WebClient).DownloadString('https://install-windows.boxlang.io'))"
-
-# Install to a custom location (default: C:\boxlang)
-$env:BOXLANG_INSTALL_HOME = "D:\Tools\BoxLang"
 powershell -NoExit -Command "iex ((New-Object System.Net.WebClient).DownloadString('https://install-windows.boxlang.io'))"
 ```
+
+With a terminal attached it opens a Recommended / Custom menu. Add flags after `sh -s --`, for example `curl -fsSL https://install.boxlang.io | sh -s -- --with-jre`.
+
+| Flag | Effect |
+|------|--------|
+| `--non-interactive` | No prompts, for CI and containers. Upgrades an existing install. |
+| `--with-jre` | Install Java 21 if it is missing |
+| `--without-commandbox` | Skip the CommandBox module |
+| `--keep-existing` | Leave an existing BoxLang alone and exit |
+
+On Windows, set `$env:BOXLANG_INSTALL_HOME = "D:\Tools\BoxLang"` first to change the location (default `C:\boxlang`). All flags are listed under Command Options below.
+
+### BVM: many BoxLang versions
+
+**macOS / Linux**
+
+```sh
+curl -fsSL https://install-bvm.boxlang.io | bash
+```
+
+**Windows (PowerShell)**
+
+```powershell
+iwr -useb https://install-bvm-windows.boxlang.io | iex
+```
+
+Then install and switch versions:
+
+```sh
+bvm install latest
+bvm use latest
+```
+
+See [BVM-README.md](BVM-README.md) for every BVM command and option.
 
 ### Verify Installation
 
-```bash
-# Check BoxLang version
+```sh
 boxlang --version
-
-# Start BoxLang REPL
-boxlang
-
-# Start MiniServer
 boxlang-miniserver --port 8080
 ```
 
@@ -161,19 +174,7 @@ apk add --no-cache curl unzip jq openjdk21
 - ✅ Health check and diagnostics
 - ✅ Updated installer UI with Recommended/Custom setup, automatic prerequisites, and `--verbose` details
 
-**Install BVM:**
-
-```bash
-# macOS / Linux
-curl -fsSL https://install-bvm.boxlang.io | bash
-```
-
-```powershell
-# Windows (PowerShell)
-iwr -useb https://install-bvm-windows.boxlang.io | iex
-```
-
-See [BVM-README.md](BVM-README.md) for all BVM install options.
+To install it, see [Quick Start](#-quick-start) and [BVM-README.md](BVM-README.md).
 
 ## ⚙️ Command Options
 
