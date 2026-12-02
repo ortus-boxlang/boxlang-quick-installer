@@ -339,11 +339,22 @@ check_java_version() {
 ###########################################################################
 # True when this user can write system locations: root, or sudo that works (no password needed, or a
 # terminal to ask on). Without either, installing to /usr/local/java cannot succeed.
+# True when the current account is in a group that normally grants sudo (sudo on Debian and Ubuntu, wheel on
+# RHEL and Arch, admin on macOS). Such an account can be asked for a password. Any other account would just fail.
+in_sudo_group() {
+	case " $(id -Gn 2>/dev/null) " in
+		*" sudo "*|*" wheel "*|*" admin "*) return 0 ;;
+	esac
+	return 1
+}
+
 can_install_system_wide() {
 	[ "$(id -u)" -eq 0 ] && return 0
 	command_exists sudo || return 1
 	sudo -n true 2>/dev/null && return 0
-	# sudo can prompt on the terminal even when the script itself is piped
+	# sudo will ask for a password. That only helps an account that is allowed to use sudo, and only when
+	# there is a terminal to ask on (sudo can use it even when the script itself is piped).
+	in_sudo_group || return 1
 	[ -t 0 ] && return 0
 	( : < /dev/tty ) 2>/dev/null && return 0
 	return 1
@@ -633,9 +644,22 @@ install_java() {
 		esac
 
 		if ! $use_sudo mkdir -p "$JAVA_INSTALL_DIR"; then
-			print_error "Failed to create installation directory"
-			rm -rf "$TEMP_DIR"
-			return 1
+			case "$JAVA_INSTALL_DIR" in
+				"$HOME"/*)
+					print_error "Failed to create installation directory"
+					rm -rf "$TEMP_DIR"
+					return 1
+					;;
+			esac
+			# No access to the system folder (for example a wrong sudo password): use the home folder instead
+			printf "${YELLOW}⚠️  Could not create %s, installing Java in your home folder instead${NORMAL}\n" "$JAVA_INSTALL_DIR"
+			JAVA_INSTALL_DIR="$HOME/.local/java/openjdk-21-jre"
+			use_sudo=""
+			if ! mkdir -p "$JAVA_INSTALL_DIR"; then
+				print_error "Failed to create installation directory"
+				rm -rf "$TEMP_DIR"
+				return 1
+			fi
 		fi
 	fi
 

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- An account that cannot use `sudo` no longer gets stuck on a sudo password prompt when the installer installs Java. On a machine that has `sudo` and a terminal, such an account was asked for a password it could never give, and after three tries the whole install failed. Only accounts in the `sudo`, `wheel` or `admin` group (or with passwordless sudo) are asked now, and if the system Java folder cannot be created for any reason, Java goes in `~/.local/java` instead.
+- `install-bvm.sh` downloads its helpers into a private temporary directory instead of a fixed `/tmp/bvm-helpers.sh`. A copy left there by another user, for example root, made `curl -fsSL https://install-bvm.boxlang.io | bash` fail for every other user with `curl: (23) Failure writing output to destination`.
+
 ## [1.42.0] - 2026-12-01
 
 ### Added
