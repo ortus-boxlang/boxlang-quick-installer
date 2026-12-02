@@ -69,10 +69,13 @@ elif [[ -f "$BVM_HOME/scripts/helpers.sh" ]]; then
 else
     printf 'Downloading helper functions...\n'
     helpers_url="https://downloads.ortussolutions.com/ortussolutions/boxlang-quick-installer/helpers/helpers.sh"
-    helpers_file="${TMPDIR:-/tmp}/bvm-helpers.sh"
+    # A private directory: a fixed /tmp path breaks the next user when another user left a file there
+    helpers_dir="$(mktemp -d "${TMPDIR:-/tmp}/bvm-helpers.XXXXXX")" || { printf 'Error: could not create a temporary directory\n' >&2; exit 1; }
+    helpers_file="$helpers_dir/helpers.sh"
     if curl -fsSL --retry 3 --retry-delay 2 "$helpers_url" -o "$helpers_file"; then
         # shellcheck disable=SC1090
         source "$helpers_file"
+        rm -rf "$helpers_dir"
     else
         printf 'Error: failed to download helper functions from %s\n' "$helpers_url" >&2
         exit 1
