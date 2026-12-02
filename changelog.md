@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.43.0] - 2026-12-02
+
 ### Fixed
 
 - An account that cannot use `sudo` no longer gets stuck on a sudo password prompt when the installer installs Java. On a machine that has `sudo` and a terminal, such an account was asked for a password it could never give, and after three tries the whole install failed. Only accounts in the `sudo`, `wheel` or `admin` group (or with passwordless sudo) are asked now, and if the system Java folder cannot be created for any reason, Java goes in `~/.local/java` instead.
@@ -620,7 +622,8 @@ The installer scripts are now installed to: `/usr/local/bin`. So you can reuse t
 
 - Initial release
 
-[unreleased]: https://github.com/ortus-boxlang/boxlang-quick-installer/compare/v1.42.0...HEAD
+[unreleased]: https://github.com/ortus-boxlang/boxlang-quick-installer/compare/v1.43.0...HEAD
+[1.43.0]: https://github.com/ortus-boxlang/boxlang-quick-installer/compare/v1.42.0...v1.43.0
 [1.42.0]: https://github.com/ortus-boxlang/boxlang-quick-installer/compare/v1.41.0...v1.42.0
 [1.41.0]: https://github.com/ortus-boxlang/boxlang-quick-installer/compare/v1.40.0...v1.41.0
 [1.40.0]: https://github.com/ortus-boxlang/boxlang-quick-installer/compare/v1.39.0...v1.40.0
