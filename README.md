@@ -514,15 +514,21 @@ Open a new terminal, or source your profile, after installing.
 ### Environment Variables
 
 ```bash
-# BoxLang home directory
+# Where BoxLang is installed, and the BoxLang home holding user state and modules
+export BOXLANG_INSTALL_HOME=/usr/local/boxlang
 export BOXLANG_HOME=~/.boxlang
 
 # Java options for BoxLang
 export BOXLANG_OPTS="-Xmx2g -Xms512m"
 
-# Module search paths
-export BOXLANG_MODULES_PATH="./modules:~/.boxlang/modules"
+# Extra module directories, matching the modulesDirectory setting in boxlang.json.
+# Any setting can be overridden this way; list settings take a comma-separated value.
+export BOXLANG_MODULESDIRECTORY="./modules,~/.boxlang/modules"
 ```
+
+`BOXLANG_INSTALL_HOME` is what the installer and every launcher it writes use to find the runtime. A launcher created for a module's `boxlang.executable` checks `BOXLANG_INSTALL_HOME/bin/boxlang` first when it runs, so setting it in a service, cron job or CI step points that command at the install you want. The path resolved at install time is what the launcher uses when `BOXLANG_INSTALL_HOME` is not set.
+
+`BOXLANG_OPTS`, `BOXLANG_PROPS`, `<LAUNCHER>_OPTS` and `<LAUNCHER>_PROPS` apply JVM options to the launchers, least specific first. For a module launcher such as `box`, the process layer is `BOX_OPTS` and `BOX_PROPS`. See [Launcher JVM Configuration](https://boxlang.ortusbooks.com/getting-started/running-boxlang/cli-scripting#launcher-jvm-configuration).
 
 ## 🐛 Troubleshooting
 

@@ -74,7 +74,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Module launchers created from a module's `box.json` `boxlang.executable` (and the `.bat` counterpart the PowerShell installer writes) now call BoxLang through an absolute path resolved at install time instead of a bare `boxlang`, so they keep working when BoxLang is not on the caller's `PATH` (for example from a service, cron job, or a shell that never sourced the profile). The launcher still falls back to `boxlang` on `PATH` if the pinned binary later disappears, and `BOXLANG_BINARY` overrides the choice.
+- Module launchers created from a module's `box.json` `boxlang.executable` (and the `.bat` counterpart the PowerShell installer writes) now call BoxLang through an absolute path resolved at install time instead of a bare `boxlang`, so they keep working when BoxLang is not on the caller's `PATH` (for example from a service, cron job, or a shell that never sourced the profile). `BOXLANG_INSTALL_HOME` is honored both when the launcher is created and when it runs, so a process that sets it overrides the pinned interpreter, and the pinned path is baked in as the fallback.
 
 ### Fixed
 

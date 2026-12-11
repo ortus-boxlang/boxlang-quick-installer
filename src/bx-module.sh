@@ -783,12 +783,14 @@ shell_single_quote() {
 }
 
 # Resolves the boxlang launcher to an absolute path at install time, so generated
-# launchers do not depend on boxlang being on the caller's PATH. The installer places
-# bx-module.sh in <install>/scripts and the launcher in <install>/bin. Falls back to
-# whatever is on PATH, and finally to a bare `boxlang`, when nothing is found.
+# launchers do not depend on boxlang being on the caller's PATH. Environment variables win
+# over what is on disk, and the chosen path is the fallback baked into the launcher. The
+# installer places bx-module.sh in <install>/scripts and the launcher in <install>/bin.
+# Falls back to whatever is on PATH, and finally to a bare `boxlang`, when nothing is found.
 resolve_boxlang_binary() {
-	if [ -n "${BOXLANG_BINARY:-}" ]; then
-		printf '%s' "${BOXLANG_BINARY}"
+	# An explicit installation home names the launcher directly
+	if [ -x "${BOXLANG_INSTALL_HOME:-}/bin/boxlang" ]; then
+		printf '%s' "$(CDPATH= cd -P -- "${BOXLANG_INSTALL_HOME}/bin" && pwd -P)/boxlang"
 		return 0
 	fi
 
@@ -810,7 +812,8 @@ resolve_boxlang_binary() {
 # Creates the launcher script a module's boxlang.executable is exposed through, so the
 # module can be run as a plain command. The launcher records the full path it was invoked
 # with in BOXLANG_PROCESS_PATH, leaving an inherited value alone, which lets a nested module
-# (or a module that re-execs boxlang) see which launcher started it.
+# (or a module that re-execs boxlang) see which launcher started it. The boxlang interpreter
+# is resolved at run time: BOXLANG_INSTALL_HOME wins, then the path pinned at install time.
 # POSIX /bin/sh only, so it works on Alpine BusyBox ash and dash as well.
 create_module_launcher() {
 	local BIN_DIR=${1}
@@ -834,7 +837,12 @@ if [ -z "\${BOXLANG_PROCESS_PATH:-}" ]; then
 	esac
 fi
 export BOXLANG_PROCESS_PATH
-${BOXLANG_EXEC_QUOTED} module:${MODULE_NAME} "\$@"
+# An explicit installation home wins over the path pinned when this launcher was created
+BOXLANG_EXEC=${BOXLANG_EXEC_QUOTED}
+if [ -x "\${BOXLANG_INSTALL_HOME:-}/bin/boxlang" ]; then
+	BOXLANG_EXEC="\${BOXLANG_INSTALL_HOME}/bin/boxlang"
+fi
+"\$BOXLANG_EXEC" module:${MODULE_NAME} "\$@"
 EOF
 	chmod +x "${EXEC_SCRIPT}"
 }

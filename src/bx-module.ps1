@@ -828,21 +828,19 @@ function Install-ModuleDependencies {
 }
 
 # Resolves the boxlang launcher to an absolute path at install time, so generated
-# launchers do not depend on boxlang being on the caller's PATH. The installer places the
-# module scripts in <install>\scripts and the launcher in <install>\bin (boxlang.bat), so
-# look there first, then on PATH. Returns a bare 'boxlang' when nothing is found.
+# launchers do not depend on boxlang being on the caller's PATH. Environment variables win
+# over what is on disk, and the chosen path is the fallback baked into the launcher. The
+# installer places the module scripts in <install>\scripts and the launcher in <install>\bin
+# (boxlang.bat), so look there first, then on PATH. Returns a bare 'boxlang' when nothing is
+# found.
 function Resolve-BoxLangBinary {
-    if ($env:BOXLANG_BINARY) {
-        return $env:BOXLANG_BINARY
-    }
-
     $candidates = @()
+    if ($env:BOXLANG_INSTALL_HOME) {
+        $candidates += (Join-Path $env:BOXLANG_INSTALL_HOME "bin\boxlang.bat")
+    }
     if ($PSScriptRoot) {
         $candidates += (Join-Path (Split-Path -Parent $PSScriptRoot) "bin\boxlang.bat")
         $candidates += (Join-Path $PSScriptRoot "boxlang.bat")
-    }
-    if ($env:BOXLANG_INSTALL_HOME) {
-        $candidates += (Join-Path $env:BOXLANG_INSTALL_HOME "bin\boxlang.bat")
     }
 
     foreach ($candidate in $candidates) {
@@ -1004,10 +1002,10 @@ function Install-Module {
                     Write-Host "🔧 Creating executable script: $executable" -ForegroundColor Blue
 
                     # Resolve boxlang to an absolute path at install time so the launcher
-                    # does not depend on boxlang being on the caller's PATH.
+                    # does not depend on boxlang being on the caller's PATH. The launcher
+                    # then prefers BOXLANG_INSTALL_HOME at run time, and falls back to this.
                     $boxlangExec = Resolve-BoxLangBinary
                     $boxlangExecSh = "'" + ($boxlangExec -replace "'", "'\''") + "'"
-                    $boxlangExecBat = '"' + $boxlangExec + '"'
 
                     # Create shell script
                     $scriptContent = @"
@@ -1023,7 +1021,12 @@ if [ -z "`${BOXLANG_PROCESS_PATH:-}" ]; then
 	esac
 fi
 export BOXLANG_PROCESS_PATH
-$boxlangExecSh module:$moduleName `"`$@`"
+# An explicit installation home wins over the path pinned when this launcher was created
+BOXLANG_EXEC=$boxlangExecSh
+if [ -x "`${BOXLANG_INSTALL_HOME:-}/bin/boxlang" ]; then
+	BOXLANG_EXEC="`${BOXLANG_INSTALL_HOME}/bin/boxlang"
+fi
+"`$BOXLANG_EXEC" module:$moduleName `"`$@`"
 "@
                     # Create shell script. This here-string carries CRLF because the
                     # script file does, so normalize to LF: a trailing CR makes
@@ -1035,7 +1038,9 @@ $boxlangExecSh module:$moduleName `"`$@`"
                     $batContent = @"
 @echo off
 if not defined BOXLANG_PROCESS_PATH set "BOXLANG_PROCESS_PATH=%~f0"
-$boxlangExecBat module:$moduleName %*
+set "BOXLANG_EXEC=$boxlangExec"
+if exist "%BOXLANG_INSTALL_HOME%\bin\boxlang.bat" set "BOXLANG_EXEC=%BOXLANG_INSTALL_HOME%\bin\boxlang.bat"
+"%BOXLANG_EXEC%" module:$moduleName %*
 "@
                     Set-Content -Path $execBat -Value $batContent
                 }

@@ -1064,6 +1064,11 @@ test_create_module_launcher_uses_an_absolute_boxlang_path() {
     local BIN="$ROOT/home/bin"
     mkdir -p "$BIN"
 
+    # The resolver prefers BOXLANG_INSTALL_HOME, so clear any host value to keep the
+    # PATH-based resolution below deterministic.
+    local saved_install_home="${BOXLANG_INSTALL_HOME-}"
+    unset BOXLANG_INSTALL_HOME
+
     # The CI images ship no BoxLang, so put a known one on PATH to make the pinned
     # interpreter deterministic instead of depending on the host that runs the suite.
     local pathBin="$ROOT/pathbin"
@@ -1088,7 +1093,7 @@ test_create_module_launcher_uses_an_absolute_boxlang_path() {
     assert_not_contains "boxlang module:" "$(cat "$launcher")" "the launcher does not call boxlang through PATH"
 
     # The launcher must name an absolute interpreter, never a bare PATH-dependent call.
-    assert_contains "'$pathBin/boxlang' module:bx-demo" "$(cat "$launcher")" "the launcher pins a boxlang executable"
+    assert_contains "BOXLANG_EXEC='$pathBin/boxlang'" "$(cat "$launcher")" "the launcher pins a boxlang executable"
     assert_not_contains '|| BOXLANG_EXEC=boxlang' "$(cat "$launcher")" "the launcher has no runtime PATH fallback"
 
     # With boxlang off PATH entirely, the launcher still runs.
@@ -1105,7 +1110,7 @@ test_create_module_launcher_uses_an_absolute_boxlang_path() {
     create_module_launcher "$BIN" "bx-demo" "bxdemo" >/dev/null 2>&1
     SCRIPT_DIR="$saved_script_dir"
 
-    assert_contains "'$install/bin/boxlang' module:bx-demo" "$(cat "$launcher")" "the launcher embeds the install's own boxlang"
+    assert_contains "BOXLANG_EXEC='$install/bin/boxlang'" "$(cat "$launcher")" "the launcher embeds the install's own boxlang"
 
     local actual
     actual=$(env PATH=/nonexistent BOXLANG_PROCESS_PATH= /bin/sh "$launcher" 2>&1)
@@ -1115,13 +1120,19 @@ test_create_module_launcher_uses_an_absolute_boxlang_path() {
     # An empty environment (no PATH variable at all) must also work.
     actual=$(env -i BOXLANG_PROCESS_PATH= /bin/sh "$launcher" 2>&1)
     assert_contains "RAN=$install/bin/boxlang" "$actual" "the launcher runs with no PATH at all"
+
+    if [ -n "$saved_install_home" ]; then
+        BOXLANG_INSTALL_HOME="$saved_install_home"
+        export BOXLANG_INSTALL_HOME
+    fi
 }
 
 test_create_module_launcher_records_its_own_path() {
     run_test_group "create_module_launcher records the launcher path in BOXLANG_PROCESS_PATH"
 
     local ROOT="$TEST_TMP/module-launcher"
-    local BIN="$ROOT/home/bin"
+    local HOME_DIR="$ROOT/home"
+    local BIN="$HOME_DIR/bin"
     mkdir -p "$BIN"
 
     # Pin a known interpreter. The CI images ship no BoxLang, and the launcher runs
@@ -1132,19 +1143,15 @@ printf 'BOXLANG_PROCESS_PATH=%s|ARGS=%s\n' "${BOXLANG_PROCESS_PATH:-<unset>}" "$
 FAKEBOXLANG
     chmod +x "$BIN/boxlang"
 
-    local saved_boxlang_binary="${BOXLANG_BINARY-}"
-    BOXLANG_BINARY="$BIN/boxlang"
-    export BOXLANG_BINARY
+    local saved_install_home="${BOXLANG_INSTALL_HOME-}"
+    BOXLANG_INSTALL_HOME="$HOME_DIR"
+    export BOXLANG_INSTALL_HOME
 
     local output
     output=$(create_module_launcher "$BIN" "bx-demo" "bxdemo" 2>&1)
 
-    if [ -n "$saved_boxlang_binary" ]; then
-        BOXLANG_BINARY="$saved_boxlang_binary"
-        export BOXLANG_BINARY
-    else
-        unset BOXLANG_BINARY
-    fi
+    # The run-time checks below compare against the pinned interpreter, so clear the host value
+    unset BOXLANG_INSTALL_HOME
 
     assert_contains "Creating executable script: bxdemo" "$output" "create_module_launcher reports the script it wrote"
     assert_equals "true" "$([ -x "$BIN/bxdemo" ] && echo true || echo false)" "create_module_launcher marks the script executable"
@@ -1152,7 +1159,10 @@ FAKEBOXLANG
     local content
     content=$(cat "$BIN/bxdemo")
     assert_contains 'module:bx-demo "$@"' "$content" "the launcher runs the module and forwards its arguments"
-    assert_contains "'$BIN/boxlang' module:bx-demo" "$content" "the launcher pins the boxlang interpreter by absolute path"
+    local install_bin
+    install_bin=$(CDPATH= cd -P -- "$BIN" && pwd -P)
+    assert_contains "BOXLANG_EXEC='$install_bin/boxlang'" "$content" "the launcher pins the boxlang interpreter by absolute path"
+    assert_contains 'BOXLANG_INSTALL_HOME:-}/bin/boxlang' "$content" "the launcher prefers BOXLANG_INSTALL_HOME over the pinned interpreter"
     assert_contains 'if [ -z "${BOXLANG_PROCESS_PATH:-}" ]; then' "$content" "the launcher only populates BOXLANG_PROCESS_PATH when it is unset"
     sh -n "$BIN/bxdemo" 2>/dev/null
     assert_return_code 0 $? "the launcher is valid POSIX shell syntax"
@@ -1174,6 +1184,21 @@ FAKEBOXLANG
 
     actual=$(BOXLANG_PROCESS_PATH="" PATH="$BIN:$PATH" "$BIN/bxdemo" 2>&1)
     assert_equals "$expected" "$actual" "an empty BOXLANG_PROCESS_PATH is repopulated"
+
+    mkdir -p "$ROOT/other/bin"
+    cat > "$ROOT/other/bin/boxlang" <<'FAKEBOXLANG'
+#!/bin/sh
+printf 'OVERRIDE|ARGS=%s\n' "$*"
+FAKEBOXLANG
+    chmod +x "$ROOT/other/bin/boxlang"
+
+    actual=$(BOXLANG_INSTALL_HOME="$ROOT/other" PATH="$BIN:$PATH" "$BIN/bxdemo" 2>&1)
+    assert_equals "OVERRIDE|ARGS=module:bx-demo" "$actual" "BOXLANG_INSTALL_HOME overrides the pinned interpreter at run time"
+
+    if [ -n "$saved_install_home" ]; then
+        BOXLANG_INSTALL_HOME="$saved_install_home"
+        export BOXLANG_INSTALL_HOME
+    fi
 }
 
 test_remove_module_removes_its_launcher_scripts() {
