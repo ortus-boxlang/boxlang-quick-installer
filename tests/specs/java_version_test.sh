@@ -73,6 +73,7 @@ cleanup_mock_environment() {
 assert_java_check_result() {
     local expected_code="$1"
     local test_name="$2"
+    local expected_path="${3:-}"
 
     # Capture output and return code
     local output
@@ -80,7 +81,8 @@ assert_java_check_result() {
     output=$(check_java_version 2>&1)
     return_code=$?
 
-    if [ "$return_code" -eq "$expected_code" ]; then
+    if [ "$return_code" -eq "$expected_code" ] &&
+        { [ -z "$expected_path" ] || printf '%s\n' "$output" | grep -Fq "at: $expected_path"; }; then
         echo "✅ PASS: $test_name"
         TESTS_PASSED=$((TESTS_PASSED + 1))
         return 0
@@ -88,6 +90,7 @@ assert_java_check_result() {
         echo "❌ FAIL: $test_name"
         echo "   Expected return code: $expected_code"
         echo "   Actual return code:   $return_code"
+        [ -z "$expected_path" ] || echo "   Expected Java path: $expected_path"
         echo "   Output: $output"
         TESTS_FAILED=$((TESTS_FAILED + 1))
         return 1
@@ -208,6 +211,25 @@ OpenJDK Runtime Environment (build 21.0.2+13-58)
 OpenJDK 64-Bit Server VM (build 21.0.2+13-58, mixed mode)'
 
     assert_java_check_result 0 "check_java_version() detects Java from JAVA_HOME"
+
+    cleanup_mock_environment
+}
+
+test_java_paths_with_spaces() {
+    echo ""
+    echo "🧪 Testing: Java installation under Program Files"
+
+    setup_mock_environment
+    local jdk="$MOCK_DIR/Program Files/Eclipse Adoptium/jdk-21"
+    create_mock_java "$jdk/bin/java" 'openjdk version "21.0.10" 2026-01-20 LTS'
+
+    # Keep host Java installations off PATH when checking JAVA_HOME.
+    local tool
+    for tool in awk sed cut grep; do
+        ln -s "$(command -v "$tool")" "$MOCK_DIR/$tool"
+    done
+    PATH="$jdk/bin:$MOCK_DIR" assert_java_check_result 0 "PATH preserves spaces" "$jdk/bin/java"
+    PATH="$MOCK_DIR" JAVA_HOME="$jdk" assert_java_check_result 0 "JAVA_HOME preserves spaces" "$jdk/bin/java"
 
     cleanup_mock_environment
 }
@@ -334,6 +356,7 @@ run_java_tests() {
     test_java_no_command
     test_java_broken_command
     test_java_home_detection
+    test_java_paths_with_spaces
     test_java_system_location
     test_java_oracle_format
     test_java_multiple_candidates

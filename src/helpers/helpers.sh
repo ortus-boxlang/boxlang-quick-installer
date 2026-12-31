@@ -254,7 +254,6 @@ ensure_java() {
 ###########################################################################
 check_java_version() {
 	printf "${BLUE}🔍 Checking Java 21 installation...${NORMAL}\n"
-	local JAVA_CMD=""
 	local JAVA_VERSION=""
 
 	# Function to extract version from java output
@@ -264,18 +263,25 @@ check_java_version() {
 		echo "$version_output" | awk -F '"' '/version/ {print $2}' | sed 's/^1\.//' | cut -d'.' -f1
 	}
 
-	# Try all Java executables on PATH before fixed locations.
-	local java_candidates=""
+	# Keep one candidate per positional parameter, including paths with spaces.
+	# Split PATH only at colons, without treating directory names as globs.
+	set --
+	local remaining_path="$PATH"
 	local path_entry
-	local old_ifs="$IFS"
-	IFS=:
-	for path_entry in $PATH; do
+	while [ -n "$remaining_path" ]; do
+		path_entry="${remaining_path%%:*}"
 		if [ -x "${path_entry:-.}/java" ]; then
-			java_candidates="$java_candidates ${path_entry:-.}/java"
+			set -- "$@" "${path_entry:-.}/java"
 		fi
+		case "$remaining_path" in
+			*:*) remaining_path="${remaining_path#*:}" ;;
+			*) break ;;
+		esac
 	done
-	IFS="$old_ifs"
-	java_candidates="$java_candidates ${JAVA_HOME:-}/bin/java /usr/bin/java /usr/local/bin/java /opt/homebrew/bin/java /Library/Java/JavaVirtualMachines/*/Contents/Home/bin/java /usr/local/java/openjdk-21-jre/bin/java /opt/java/openjdk-21-jre/bin/java ${HOME:-}/.local/java/openjdk-21-jre/bin/java"
+	set -- "$@" "${JAVA_HOME:-}/bin/java" /usr/bin/java /usr/local/bin/java /opt/homebrew/bin/java \
+		/Library/Java/JavaVirtualMachines/*/Contents/Home/bin/java \
+		/usr/local/java/openjdk-21-jre/bin/java /opt/java/openjdk-21-jre/bin/java \
+		"${HOME:-}/.local/java/openjdk-21-jre/bin/java"
 
 	# If running under sudo, try to get the original user's environment
 	if [ -n "${SUDO_USER:-}" ]; then
@@ -284,51 +290,27 @@ check_java_version() {
 		# Try to get Java from the original user's environment
 		local user_java_cmd=$(sudo -u "${SUDO_USER}" -i bash -c 'command -v java 2>/dev/null' || echo "")
 		if [ -n "$user_java_cmd" ]; then
-			java_candidates="$user_java_cmd $java_candidates"
+			set -- "$user_java_cmd" "$@"
 		fi
 
 		# Try to get JAVA_HOME from original user
-		local user_java_home=$(sudo -u "${SUDO_USER}" -i bash -c 'echo $JAVA_HOME 2>/dev/null' || echo "")
+		local user_java_home=$(sudo -u "${SUDO_USER}" -i bash -c 'printf "%s\n" "$JAVA_HOME" 2>/dev/null' || echo "")
 		if [ -n "$user_java_home" ] && [ -f "$user_java_home/bin/java" ]; then
-			java_candidates="$user_java_home/bin/java $java_candidates"
+			set -- "$user_java_home/bin/java" "$@"
 		fi
 	fi
 
-	# Test each candidate
-	for candidate in $java_candidates; do
-		# Handle glob patterns
-		case "$candidate" in
-		*"*")
-			for expanded_path in $candidate; do
-				if [ -x "$expanded_path" ]; then
-					local version_output=$("$expanded_path" -version 2>&1)
-					if [ $? -eq 0 ]; then
-						JAVA_VERSION=$(extract_java_version "$version_output")
-						if [ -n "$JAVA_VERSION" ] && [ "$JAVA_VERSION" -ge 21 ] 2>/dev/null; then
-							JAVA_CMD="$expanded_path"
-							printf "${GREEN}✅ Found Java ${JAVA_VERSION} at: ${JAVA_CMD}${NORMAL}\n"
-							return 0
-						fi
-					fi
-				fi
-			done
-			;;
-		*)
-			if command_exists "$candidate" || [ -x "$candidate" ]; then
-				local version_output=$("$candidate" -version 2>&1)
-				if [ $? -eq 0 ]; then
-					JAVA_VERSION=$(extract_java_version "$version_output")
-					if [ -n "$JAVA_VERSION" ] && [ "$JAVA_VERSION" -ge 21 ] 2>/dev/null; then
-						JAVA_CMD="$candidate"
-						printf "${GREEN}✅ Found Java ${JAVA_VERSION} at: ${JAVA_CMD}${NORMAL}\n"
-						return 0
-					elif [ -n "$JAVA_VERSION" ]; then
-						printf "${YELLOW}⚠️  Found Java ${JAVA_VERSION} at ${candidate}, but Java 21+ is required${NORMAL}\n"
-					fi
-				fi
-			fi
-			;;
-		esac
+	local candidate version_output
+	for candidate in "$@"; do
+		command_exists "$candidate" || [ -x "$candidate" ] || continue
+		version_output=$("$candidate" -version 2>&1) || continue
+		JAVA_VERSION=$(extract_java_version "$version_output")
+		if [ -n "$JAVA_VERSION" ] && [ "$JAVA_VERSION" -ge 21 ] 2>/dev/null; then
+			printf "${GREEN}✅ Found Java ${JAVA_VERSION} at: %s${NORMAL}\n" "$candidate"
+			return 0
+		elif [ -n "$JAVA_VERSION" ]; then
+			printf "${YELLOW}⚠️  Found Java ${JAVA_VERSION} at %s, but Java 21+ is required${NORMAL}\n" "$candidate"
+		fi
 	done
 
 	return 1
