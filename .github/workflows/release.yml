@@ -168,7 +168,7 @@ jobs:
           cp -vf .tmp/changelog.md changelog.md
 
       - name: Create Github Release
-        uses: taiki-e/create-gh-release-action@v1.11.0
+        uses: taiki-e/create-gh-release-action@v1.12.0
         with:
           title: ${{ needs.publish.outputs.installer_version }}
           changelog: changelog.md
